@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { callMoodleFunction, getEnrolledCourses } from "../moodle/client.js";
+import { callMoodleFunction, getEnrolledCourses } from "../../moodle/client.js";
 
 // Read-only: mod_choice_submit_choice_response (voting) is intentionally left
 // out — casting a vote on the student's behalf is a real action that

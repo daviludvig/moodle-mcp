@@ -48,8 +48,11 @@ src/
   moodle/
     client.ts    Moodle web service REST client (auth, retry, timeout, TTL)
     params.ts    Nested array/object -> Moodle bracket-notation param serializer
-  tools/         One file per Moodle feature area (21 files, 41 tools);
-                 each exports registerXTools(server) — see src/tools/ for the list
+  tools/         One file per Moodle feature area (41 tools); each exports registerXTools(server)
+    core/        Account/course-level tools (auth, courses, grades, assignments,
+                 calendar, completion, badges, groups, dashboard, messages, notifications)
+    activities/  One file per Moodle activity module type (forums, quizzes,
+                 choice, feedback, glossary, wiki, lesson, scorm, workshop, bigbluebutton)
   cli/
     login.ts     npm run login entry point
   env.ts         Shared config/env resolution

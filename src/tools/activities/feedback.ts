@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { callMoodleFunction, getEnrolledCourses } from "../moodle/client.js";
+import { callMoodleFunction, getEnrolledCourses } from "../../moodle/client.js";
 
 // Read-only: mod_feedback_process_page (submitting responses) is intentionally
 // left out — filling out a survey is a real action for the student to take

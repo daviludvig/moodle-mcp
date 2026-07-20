@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { callMoodleFunction, getCurrentUserId } from "../moodle/client.js";
+import { callMoodleFunction, getCurrentUserId } from "../../moodle/client.js";
 
 // Read-only by design: sending a message is a real, hard-to-undo action
 // (e.g. to a professor), so it's intentionally left out of this tool set.

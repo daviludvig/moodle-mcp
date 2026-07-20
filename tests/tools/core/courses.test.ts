@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractModuleFiles } from "../../src/tools/courses.js";
+import { extractModuleFiles } from "../../../src/tools/core/courses.js";
 
 describe("extractModuleFiles", () => {
   const sections = [

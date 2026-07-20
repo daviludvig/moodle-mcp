@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPendingSubmission } from "../../src/tools/assignments.js";
+import { isPendingSubmission } from "../../../src/tools/core/assignments.js";
 
 describe("isPendingSubmission", () => {
   const now = 1_700_000_000;

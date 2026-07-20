@@ -34,9 +34,12 @@ deletions are blocked.
 
 ## Adding a new Moodle tool
 
-Tools live in [`src/tools/`](src/tools), grouped by domain (one file per
-Moodle feature area — `forums.ts`, `quizzes.ts`, etc.), and are wired up in
-[`src/index.ts`](src/index.ts) via a `registerXTools(server)` function.
+Tools live in [`src/tools/`](src/tools), one file per Moodle feature area,
+split into `core/` (account/course-level: auth, courses, grades, assignments,
+etc.) and `activities/` (one file per Moodle activity module type: forums,
+quizzes, choice, glossary, etc. — mirrors Moodle's own `mod_*` naming). Each
+file is wired up in [`src/index.ts`](src/index.ts) via a `registerXTools(server)`
+function.
 
 Before writing a tool, verify the Moodle web service function you're
 targeting is actually enabled for your `moodle_mobile_app` service — the
@@ -48,8 +51,8 @@ exactly this reason).
 If the handler does any non-trivial data transformation (filtering,
 flattening, combining multiple API calls), pull that logic into a small pure
 function exported from the same file and add a unit test for it under
-`tests/tools/` — see `extractModuleFiles` in `src/tools/courses.ts` or
-`isPendingSubmission` in `src/tools/assignments.ts` for the pattern. Thin
+`tests/tools/` — see `extractModuleFiles` in `src/tools/core/courses.ts` or
+`isPendingSubmission` in `src/tools/core/assignments.ts` for the pattern. Thin
 tools that just forward Moodle's JSON response don't need tests of their own.
 
 ## Security

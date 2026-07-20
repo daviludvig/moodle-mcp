@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { callMoodleFunction, getEnrolledCourses } from "../moodle/client.js";
+import { callMoodleFunction, getEnrolledCourses } from "../../moodle/client.js";
 
 export function registerBigBlueButtonTools(server: McpServer): void {
   server.registerTool(

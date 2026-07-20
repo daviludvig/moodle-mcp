@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { callMoodleFunction, getCurrentUserId } from "../moodle/client.js";
+import { callMoodleFunction, getCurrentUserId } from "../../moodle/client.js";
 
 export function registerNotificationTools(server: McpServer): void {
   server.registerTool(

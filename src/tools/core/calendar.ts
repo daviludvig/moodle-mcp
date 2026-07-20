@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { callMoodleFunction } from "../moodle/client.js";
+import { callMoodleFunction } from "../../moodle/client.js";
 
 export function registerCalendarTools(server: McpServer): void {
   server.registerTool(

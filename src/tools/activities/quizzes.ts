@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { callMoodleFunction, getCurrentUserId, getEnrolledCourses } from "../moodle/client.js";
+import { callMoodleFunction, getCurrentUserId, getEnrolledCourses } from "../../moodle/client.js";
 
 export function registerQuizTools(server: McpServer): void {
   server.registerTool(

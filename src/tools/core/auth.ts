@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { clearToken } from "../auth/secretStore.js";
-import { startBrowserLogin } from "../auth/sso.js";
-import { resetSession } from "../moodle/client.js";
+import { clearToken } from "../../auth/secretStore.js";
+import { startBrowserLogin } from "../../auth/sso.js";
+import { resetSession } from "../../moodle/client.js";
 
 export function registerAuthTools(server: McpServer): void {
   server.registerTool(
