@@ -30,12 +30,29 @@ Moodle's official mobile app supports SSO-protected sites through a documented b
 
 This project implements the app's half of that handshake for a desktop MCP server instead of a mobile app:
 
-- [`startBrowserLogin`](src/sso.ts) registers a custom `moodlemcp://` protocol under `HKEY_CURRENT_USER` in the Windows registry (scoped to your account only, trivially reversible), opens the login URL, and polls for the callback.
-- The protocol handler runs through a small VBScript wrapper ([`sso.ts`](src/sso.ts) generates it at runtime) so the callback doesn't flash a console window.
+- [`startBrowserLogin`](src/auth/sso.ts) registers a custom `moodlemcp://` protocol under `HKEY_CURRENT_USER` in the Windows registry (scoped to your account only, trivially reversible), opens the login URL, and polls for the callback.
+- The protocol handler runs through a small VBScript wrapper ([`sso.ts`](src/auth/sso.ts) generates it at runtime) so the callback doesn't flash a console window.
 - `signature` is validated as `md5(siteUrl + passport)` — exactly how the official app validates it — before the token is trusted.
-- The resulting token is encrypted via DPAPI and never touches `.env` or any plaintext file.
+- The resulting token is encrypted via DPAPI ([`secretStore.ts`](src/auth/secretStore.ts)) and never touches `.env` or any plaintext file.
 
-See [`src/sso.ts`](src/sso.ts) for the full implementation and [`src/sso.test.ts`](src/sso.test.ts) for the protocol-level tests.
+See [`src/auth/sso.ts`](src/auth/sso.ts) for the full implementation and [`tests/auth/sso.test.ts`](tests/auth/sso.test.ts) for the protocol-level tests.
+
+## Project structure
+
+```
+src/
+  auth/          SSO login flow, DPAPI-backed token store, protocol handler
+    sso.ts
+    secretStore.ts
+    ssoHandler.ts
+  moodle/
+    client.ts    Moodle web service REST client
+  cli/
+    login.ts     npm run login entry point
+  env.ts         Shared config/env resolution
+  index.ts       MCP server + tool definitions
+tests/           Mirrors src/, one test file per tested module
+```
 
 ## Requirements
 

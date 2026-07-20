@@ -6,7 +6,7 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text", "lcov", "html"],
       include: ["src/**/*.ts"],
-      exclude: ["src/**/*.test.ts", "src/ssoHandler.ts", "src/cliLogin.ts", "src/index.ts"],
+      exclude: ["src/auth/ssoHandler.ts", "src/cli/login.ts", "src/index.ts"],
     },
   },
 });

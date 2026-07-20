@@ -1,6 +1,6 @@
-import { getMoodleUrl, getService, requireEnv } from "./env.js";
-import { loadToken } from "./secretStore.js";
-import { startBrowserLogin } from "./sso.js";
+import { getMoodleUrl, getService, requireEnv } from "../env.js";
+import { loadToken } from "../auth/secretStore.js";
+import { startBrowserLogin } from "../auth/sso.js";
 
 interface MoodleError {
   exception: string;
