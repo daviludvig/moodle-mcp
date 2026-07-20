@@ -5,22 +5,22 @@ import path from "node:path";
 
 const DEFAULT_STORE_PATH = path.join(os.homedir(), "AppData", "Roaming", "moodle-mcp", "token.dat");
 
-// Permite apontar para um arquivo alternativo (usado pelos testes, para nao
-// mexer no token real salvo pelo usuario).
+// Allows pointing to an alternate file (used by tests, so they never touch
+// the user's real saved token).
 function getStorePath(): string {
   return process.env.MOODLE_MCP_TOKEN_STORE ?? DEFAULT_STORE_PATH;
 }
 
-// DPAPI (via PowerShell): o token fica criptografado com uma chave amarrada
-// a conta do Windows do usuario nesta maquina. O arquivo em disco e inutil
-// para qualquer outra conta/maquina, mesmo que vaze.
+// DPAPI (via PowerShell): the token is encrypted with a key tied to the
+// Windows account on this machine. The file on disk is useless to any
+// other account or machine, even if it leaks.
 //
-// O Import-Module usa $PSHOME (a pasta de instalacao do proprio engine, que
-// nao depende de PSModulePath) para carregar Microsoft.PowerShell.Security
-// por caminho absoluto. Isso evita quebrar quando o processo pai e o
-// PowerShell Core (pwsh, usado por padrao nos runners do GitHub Actions em
-// Windows), que herda um PSModulePath incompativel com o Windows PowerShell
-// 5.1 filho e impede o autoload normal do modulo.
+// Import-Module uses $PSHOME (the engine's own install folder, which does
+// not depend on PSModulePath) to load Microsoft.PowerShell.Security by
+// absolute path. This avoids breaking when the parent process is PowerShell
+// Core (pwsh, the default shell on GitHub Actions Windows runners), which
+// inherits a PSModulePath incompatible with the child Windows PowerShell
+// 5.1 process and blocks normal module autoloading.
 const IMPORT_SECURITY_MODULE =
   'Import-Module "$PSHOME\\Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1" -Force; ';
 

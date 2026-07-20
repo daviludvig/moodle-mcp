@@ -1,131 +1,119 @@
 # moodle-mcp
 
-Servidor MCP (Model Context Protocol) que permite ao Claude ler suas notas,
-atividades (tarefas) e conteúdo de aulas diretamente do Moodle, usando suas
-próprias credenciais de aluno — não requer acesso de administrador.
+An [MCP](https://modelcontextprotocol.io) server that lets Claude read a student's Moodle grades, assignments, and course content — authenticating through the same browser-based SSO flow the official Moodle mobile app uses, so it works even on institutions that gate Moodle behind CAS/SAML single sign-on.
 
-## Como funciona a autenticação
+[![CI](https://github.com/daviludvig/moodle-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/daviludvig/moodle-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Node.js](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+[![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)](#requirements)
 
-O token de acesso **nunca fica em texto puro em disco**. Ele é obtido via
-login pelo navegador e guardado criptografado com DPAPI (a mesma tecnologia
-que o Windows usa para senhas de Wi-Fi salvas) em
-`%APPDATA%\moodle-mcp\token.dat` — um arquivo que só a sua conta do Windows,
-nesta máquina, consegue decifrar. Mesmo que esse arquivo vaze, é inútil para
-qualquer outra pessoa ou computador.
+## Why this exists
 
-Prioridade de autenticação:
+Most Moodle integrations assume you can just POST a username and password to `login/token.php` and get a web service token back. That breaks the moment an institution puts CAS, SAML, or gov.br in front of Moodle — which is common at public universities. Rather than asking an admin for a manually-issued token, this server drives the exact same **"login via browser"** handshake the official Moodle mobile app uses for SSO sites (`admin/tool/mobile/launch.php`), so any student can authenticate with zero admin involvement.
 
-1. **`MOODLE_TOKEN`** como variável de ambiente — só um override manual
-   opcional, não é o modo normal de uso.
-2. **Cofre criptografado** (`%APPDATA%\moodle-mcp\token.dat`) — modo padrão,
-   preenchido pelo login via navegador.
-3. **`MOODLE_USERNAME` + `MOODLE_PASSWORD`** no `.env` — fallback só usado se
-   os dois acima estiverem vazios, e só funciona se sua instituição permitir
-   login direto por senha (não funciona com CAS, como a UFSC).
+## Features
 
-### Login automático via navegador (SSO)
+- **Works with CAS/SAML-protected Moodle sites** — no admin token needed.
+- **No plaintext secrets on disk.** The access token is encrypted with Windows DPAPI (the same mechanism behind saved Wi-Fi passwords) and is only decryptable by your Windows account, on this machine.
+- **Self-healing auth.** If the token expires mid-conversation, the affected tool call automatically reopens the browser, waits for you to log in, and retries.
+- **Small, typed, tested surface.** No framework, no unnecessary abstractions — five MCP tools mapped directly to Moodle web service calls.
 
-Quando o token expira ou está ausente, o servidor abre automaticamente uma
-página de login do Moodle no seu navegador padrão (o mesmo fluxo que o app
-oficial do Moodle usa em sites com CAS/SAML). Você faz login normalmente
-(inclusive via CAS), e o token novo é capturado e salvo no cofre criptografado
-sozinho — sem copiar/colar nada, e sem nunca tocar no `.env`.
+## How it works
 
-Isso funciona registrando um protocolo customizado (`moodlemcp://`) no
-Registro do Windows (`HKEY_CURRENT_USER`, específico da sua conta, fácil de
-reverter com `reg delete HKCU\Software\Classes\moodlemcp /f`). O registro é
-feito automaticamente na primeira vez que o login é disparado.
+Moodle's official mobile app supports SSO-protected sites through a documented but rarely-implemented flow:
 
-**Onde isso é disparado automaticamente:**
-- Qualquer tool `moodle_*` que receber um erro de token inválido/expirado do
-  Moodle vai abrir o navegador sozinha, esperar você logar (até 3 minutos) e
-  repetir a chamada original.
-- Isso significa que, se o token expirar no meio de uma conversa com o
-  Claude, a ferramenta vai "travar" esperando você completar o login na aba
-  que abriu — normal, é só logar e a resposta volta.
+1. The app opens `{moodleUrl}/admin/tool/mobile/launch.php?service=...&passport=...&urlscheme=...` in the system browser.
+2. The user authenticates normally in the browser (CAS, SAML, gov.br — whatever the institution uses).
+3. Moodle mints a web service token, base64-encodes `signature:::token:::privateToken`, and redirects the browser to `{urlscheme}://token=<payload>`.
+4. The OS hands that custom-scheme URL off to whichever app registered it.
 
-## Instalação
+This project implements the app's half of that handshake for a desktop MCP server instead of a mobile app:
+
+- [`startBrowserLogin`](src/sso.ts) registers a custom `moodlemcp://` protocol under `HKEY_CURRENT_USER` in the Windows registry (scoped to your account only, trivially reversible), opens the login URL, and polls for the callback.
+- The protocol handler runs through a small VBScript wrapper ([`sso.ts`](src/sso.ts) generates it at runtime) so the callback doesn't flash a console window.
+- `signature` is validated as `md5(siteUrl + passport)` — exactly how the official app validates it — before the token is trusted.
+- The resulting token is encrypted via DPAPI and never touches `.env` or any plaintext file.
+
+See [`src/sso.ts`](src/sso.ts) for the full implementation and [`src/sso.test.ts`](src/sso.test.ts) for the protocol-level tests.
+
+## Requirements
+
+This is a **Windows-only** tool — it relies on the Windows registry, DPAPI, and VBScript to implement the login flow described above. It will not run on macOS/Linux as-is.
+
+- Windows 10/11
+- Node.js ≥ 20
+
+## Installation
 
 ```bash
+git clone https://github.com/daviludvig/moodle-mcp.git
+cd moodle-mcp
 npm install
 npm run build
 ```
 
-## Ferramentas (tools) expostas
+## Configuration
 
-| Tool | Descrição |
-|---|---|
-| `moodle_whoami` | Confirma a autenticação e mostra dados do usuário logado |
-| `moodle_list_courses` | Lista os cursos em que você está matriculado |
-| `moodle_get_course_contents` | Seções, aulas e materiais de um curso (`courseid`) |
-| `moodle_get_grades` | Notas gerais (sem `courseid`) ou detalhadas por curso |
-| `moodle_get_assignments` | Tarefas e prazos de entrega, de um ou todos os cursos |
-| `moodle_login` | Força a renovação do login via navegador (normalmente não precisa chamar manualmente) |
-
-## Configuração (.env)
+Create a `.env` file (see [`.env.example`](.env.example)):
 
 ```
-MOODLE_URL=https://sua-instituicao.moodle.com
+MOODLE_URL=https://your-institution.moodle.com
 MOODLE_SERVICE=moodle_mobile_app
 ```
 
-Só isso. Nenhuma credencial fica aqui — rode `npm run login` para autenticar
-(ver abaixo).
+That's it — no credentials go in this file. `MOODLE_SERVICE` defaults to `moodle_mobile_app`, which is already enabled on virtually every Moodle instance (it's what the official app relies on).
 
-## Como testar
-
-### 1. Testar o login via navegador isoladamente (recomendado primeiro passo)
+## Authenticating
 
 ```bash
-npm run build
 npm run login
 ```
 
-O que deve acontecer:
-1. Uma aba do navegador abre no endereço de login do Moodle.
-2. Se você já estiver logado no navegador, o Moodle pode redirecionar na
-   hora; senão, faça login normalmente (CAS, gov.br, etc.).
-3. O terminal deve mostrar `Login concluido. Token salvo criptografado em
-   %APPDATA%\moodle-mcp\token.dat.`
+This opens your default browser at the Moodle login page. Once you sign in, the token is captured automatically and encrypted to `%APPDATA%\moodle-mcp\token.dat`. If your institution doesn't support SSO, `MOODLE_USERNAME`/`MOODLE_PASSWORD` in `.env` are used as a fallback for direct `login/token.php` authentication instead.
 
-Se der timeout ("Tempo esgotado esperando o login") ou erro de assinatura,
-me avisa com a mensagem exata de erro.
+## Available tools
 
-### 2. Testar via Claude Code
+| Tool | Description |
+|---|---|
+| `moodle_whoami` | Confirms authentication and returns basic info about the logged-in user |
+| `moodle_list_courses` | Lists the courses the user is enrolled in |
+| `moodle_get_course_contents` | Sections, lessons and materials for a course (`courseid`) |
+| `moodle_get_grades` | Overall grade summary (no `courseid`) or a per-course breakdown |
+| `moodle_get_assignments` | Assignments and due dates, for one or all enrolled courses |
+| `moodle_login` | Forces a browser re-login (the other tools trigger this automatically on token expiry) |
 
-O servidor já está registrado (`claude mcp add moodle -s user ...`). Numa
-sessão nova do Claude Code, peça para chamar `moodle_whoami`, depois
-`moodle_list_courses` e `moodle_get_grades`.
+## Connecting to Claude Code
 
-### 3. Testar a renovação automática (opcional)
-
-Para simular um token expirado sem esperar a expiração real: vá em
-*Preferências > Chaves de segurança* no Moodle e clique em "Reconfigurar" na
-linha do "Moodle mobile web service" (isso invalida o token atual). Depois
-peça pro Claude chamar qualquer tool `moodle_*` — o navegador deve abrir
-sozinho pedindo login de novo, e a chamada original deve completar depois
-que você logar.
-
-## Configuração manual alternativa (Claude Desktop)
-
-Se um dia usar o Claude Desktop em vez do Claude Code, adicione ao
-`claude_desktop_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "moodle": {
-      "command": "node",
-      "args": ["C:\\Users\\davil\\Documents\\moodle-mcp\\dist\\index.js"]
-    }
-  }
-}
+```bash
+claude mcp add moodle -s user -- node "C:\path\to\moodle-mcp\dist\index.js"
 ```
 
-Não é preciso passar credenciais aqui — o `.env` já resolve isso sozinho.
+No credentials are needed in the command — everything is resolved from `.env` and the encrypted token store at runtime.
 
-## Testar com o MCP Inspector
+## Testing
+
+```bash
+npm run lint    # ESLint
+npm run build   # tsc
+npm test        # Vitest — signature validation, callback parsing, env resolution, DPAPI roundtrip
+```
+
+CI runs the same three steps on `windows-latest` on every push and pull request (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)) — a Linux/macOS runner can't exercise the registry/DPAPI paths this project depends on.
+
+To manually verify the full loop end to end, use the [MCP Inspector](https://github.com/modelcontextprotocol/inspector):
 
 ```bash
 npx @modelcontextprotocol/inspector node dist/index.js
 ```
+
+## Security notes
+
+- The Moodle access token is encrypted with DPAPI and stored outside the repository, at `%APPDATA%\moodle-mcp\token.dat`. It is not readable by another Windows account or on another machine.
+- The custom protocol handler (`HKEY_CURRENT_USER\Software\Classes\moodlemcp`) is scoped to your user account and can be removed at any time with `reg delete HKCU\Software\Classes\moodlemcp /f`.
+- The login callback's signature is verified before any token is trusted (see [How it works](#how-it-works)) — a spoofed callback URL is rejected.
+- `.env` and the DPAPI-encrypted token file are both git-ignored; no secret should ever reach a commit.
+
+## License
+
+[MIT](LICENSE)

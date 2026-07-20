@@ -17,8 +17,8 @@ const server = new McpServer({
 server.registerTool(
   "moodle_whoami",
   {
-    title: "Verifica a conexao com o Moodle",
-    description: "Confirma a autenticacao e retorna dados basicos do usuario logado no Moodle.",
+    title: "Check the Moodle connection",
+    description: "Confirms authentication and returns basic info about the logged-in Moodle user.",
     inputSchema: {},
   },
   async () => {
@@ -30,8 +30,8 @@ server.registerTool(
 server.registerTool(
   "moodle_list_courses",
   {
-    title: "Lista os cursos do aluno",
-    description: "Retorna os cursos em que o usuario autenticado esta matriculado.",
+    title: "List the student's courses",
+    description: "Returns the courses the authenticated user is enrolled in.",
     inputSchema: {},
   },
   async () => {
@@ -44,11 +44,10 @@ server.registerTool(
 server.registerTool(
   "moodle_get_course_contents",
   {
-    title: "Conteudo/aulas de um curso",
-    description:
-      "Retorna as secoes, aulas, materiais e atividades de um curso especifico do Moodle.",
+    title: "Course content/lessons",
+    description: "Returns the sections, lessons, materials and activities of a specific Moodle course.",
     inputSchema: {
-      courseid: z.number().describe("ID numerico do curso (obtido via moodle_list_courses)"),
+      courseid: z.number().describe("Numeric course ID (obtained via moodle_list_courses)"),
     },
   },
   async ({ courseid }) => {
@@ -60,15 +59,15 @@ server.registerTool(
 server.registerTool(
   "moodle_get_grades",
   {
-    title: "Notas do aluno",
+    title: "Student grades",
     description:
-      "Retorna as notas do usuario. Sem courseid, traz o resumo geral de todos os cursos; " +
-      "com courseid, traz o detalhamento por item de avaliacao daquele curso.",
+      "Returns the user's grades. Without courseid, returns the overall summary across all courses; " +
+      "with courseid, returns the per-item breakdown for that course.",
     inputSchema: {
       courseid: z
         .number()
         .optional()
-        .describe("ID do curso para detalhamento por item. Omitir para resumo geral."),
+        .describe("Course ID for a per-item breakdown. Omit for the overall summary."),
     },
   },
   async ({ courseid }) => {
@@ -83,15 +82,15 @@ server.registerTool(
 server.registerTool(
   "moodle_get_assignments",
   {
-    title: "Tarefas/atividades (assignments)",
+    title: "Assignments",
     description:
-      "Retorna as tarefas (assignments) dos cursos informados, incluindo prazos de entrega. " +
-      "Sem courseids, busca em todos os cursos matriculados.",
+      "Returns the assignments for the given courses, including due dates. " +
+      "Without courseids, searches across all enrolled courses.",
     inputSchema: {
       courseids: z
         .array(z.number())
         .optional()
-        .describe("Lista de IDs de curso. Omitir para todos os cursos matriculados."),
+        .describe("List of course IDs. Omit for all enrolled courses."),
     },
   },
   async ({ courseids }) => {
@@ -116,16 +115,16 @@ server.registerTool(
 server.registerTool(
   "moodle_login",
   {
-    title: "Faz login no Moodle via navegador",
+    title: "Log in to Moodle via the browser",
     description:
-      "Abre o navegador para renovar a autenticacao com o Moodle (fluxo SSO). " +
-      "Normalmente nao e necessario chamar manualmente: as outras tools disparam isso " +
-      "sozinhas quando o token expira. Use se quiser forcar uma renovacao.",
+      "Opens the browser to (re)authenticate with Moodle (SSO flow). " +
+      "Usually not needed manually: the other tools trigger this on their own " +
+      "when the token expires. Use it to force a renewal.",
     inputSchema: {},
   },
   async () => {
     await startBrowserLogin();
-    return { content: [{ type: "text", text: "Login concluido, token salvo com seguranca (DPAPI)." }] };
+    return { content: [{ type: "text", text: "Login complete, token saved securely (DPAPI)." }] };
   }
 );
 
@@ -135,6 +134,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error("Erro fatal no moodle-mcp:", err);
+  console.error("Fatal error in moodle-mcp:", err);
   process.exit(1);
 });

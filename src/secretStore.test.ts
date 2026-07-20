@@ -17,18 +17,18 @@ afterEach(() => {
 });
 
 describe("secretStore (DPAPI)", () => {
-  it("retorna null quando nao ha token salvo", () => {
+  it("returns null when no token is saved", () => {
     expect(loadToken()).toBeNull();
   });
 
-  it("criptografa e recupera o token corretamente", () => {
-    saveToken("token-de-teste-abc123");
-    expect(loadToken()).toBe("token-de-teste-abc123");
+  it("encrypts and retrieves the token correctly", () => {
+    saveToken("test-token-abc123");
+    expect(loadToken()).toBe("test-token-abc123");
   });
 
-  it("nao guarda o token em texto puro no arquivo", () => {
-    saveToken("token-de-teste-abc123");
+  it("does not store the token as plaintext in the file", () => {
+    saveToken("test-token-abc123");
     const raw = fs.readFileSync(storePath, "utf-8");
-    expect(raw).not.toContain("token-de-teste-abc123");
+    expect(raw).not.toContain("test-token-abc123");
   });
 });

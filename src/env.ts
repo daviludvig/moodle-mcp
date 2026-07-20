@@ -6,7 +6,7 @@ export const projectRoot = path.join(path.dirname(fileURLToPath(import.meta.url)
 export function requireEnv(name: string): string {
   const value = process.env[name];
   if (!value) {
-    throw new Error(`Variavel de ambiente ${name} nao configurada`);
+    throw new Error(`Environment variable ${name} is not set`);
   }
   return value;
 }
