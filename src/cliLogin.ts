@@ -7,10 +7,10 @@ config({ path: path.join(projectRoot, ".env") });
 
 startBrowserLogin()
   .then(() => {
-    console.log("Login concluido. Token salvo criptografado em %APPDATA%\\moodle-mcp\\token.dat.");
+    console.log("Login complete. Token encrypted and saved to %APPDATA%\\moodle-mcp\\token.dat.");
     process.exit(0);
   })
   .catch((err) => {
-    console.error("Falha no login:", err.message);
+    console.error("Login failed:", err.message);
     process.exit(1);
   });

@@ -1,7 +1,8 @@
 {
   "name": "moodle-mcp",
   "version": "0.1.0",
-  "description": "Servidor MCP para acessar notas, atividades e conteudo de cursos do Moodle como aluno",
+  "description": "MCP server for reading a student's Moodle grades, assignments and course content",
+  "license": "MIT",
   "type": "module",
   "main": "dist/index.js",
   "bin": {

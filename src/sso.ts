@@ -7,7 +7,7 @@ import { saveToken } from "./secretStore.js";
 
 const CALLBACK_PATH = path.join(projectRoot, ".sso-callback.json");
 const POLL_INTERVAL_MS = 1000;
-const TIMEOUT_MS = 3 * 60 * 1000; // 3 minutos para o usuario logar no navegador
+const TIMEOUT_MS = 3 * 60 * 1000; // 3 minutes for the user to log in in the browser
 
 function md5(value: string): string {
   return crypto.createHash("md5").update(value, "ascii").digest("hex");
@@ -18,9 +18,9 @@ function ensureProtocolRegistered(): void {
   const handlerPath = path.join(projectRoot, "dist", "ssoHandler.js");
   const vbsPath = path.join(projectRoot, "dist", "sso-launcher.vbs");
 
-  // wscript.exe rodando um .vbs que chama WScript.Shell.Run com janela oculta
-  // (estilo 0) e o jeito padrao no Windows de disparar um app de console
-  // (node.exe) sem piscar uma janela de terminal.
+  // wscript.exe running a .vbs that calls WScript.Shell.Run with a hidden
+  // window (style 0) is the standard Windows way to launch a console app
+  // (node.exe) without flashing a terminal window.
   const vbsContent = [
     'Set objShell = CreateObject("WScript.Shell")',
     `nodePath = "${process.execPath}"`,
@@ -45,8 +45,8 @@ function ensureProtocolRegistered(): void {
 }
 
 function openInBrowser(url: string): void {
-  // cmd.exe trata "&" como separador de comandos mesmo dentro de "start",
-  // entao a URL precisa escapar "&" como "^&" para chegar inteira ao navegador.
+  // cmd.exe treats "&" as a command separator even inside "start", so the
+  // URL needs "&" escaped as "^&" to arrive at the browser intact.
   const escaped = url.replace(/&/g, "^&");
   const child = execFile("cmd", ["/c", "start", "", escaped], { windowsHide: true });
   child.on("error", () => {});
@@ -59,16 +59,16 @@ function sleep(ms: number): Promise<void> {
 export function parseCallback(rawUrl: string, scheme: string): { signature: string; token: string; privateToken: string } {
   const prefix = `${scheme}://token=`;
   if (!rawUrl.startsWith(prefix)) {
-    throw new Error(`URL de callback inesperada: ${rawUrl}`);
+    throw new Error(`Unexpected callback URL: ${rawUrl}`);
   }
-  // O Windows as vezes acrescenta uma "/" ao final da URI do protocolo customizado.
+  // Windows sometimes appends a trailing "/" to the custom protocol URI.
   const encoded = rawUrl.slice(prefix.length).replace(/\/$/, "");
-  // O Moodle manda o payload "assinatura:::token:::token_privado" em base64
-  // (ver admin/tool/mobile/launch.php: $apptoken = base64_encode($apptoken)).
+  // Moodle sends the "signature:::token:::private_token" payload base64-encoded
+  // (see admin/tool/mobile/launch.php: $apptoken = base64_encode($apptoken)).
   const decoded = Buffer.from(encoded, "base64").toString("utf-8");
   const [signature, token, privateToken] = decoded.split(":::");
   if (!signature || !token) {
-    throw new Error("URL de callback nao contem um token valido.");
+    throw new Error("Callback URL does not contain a valid token.");
   }
   return { signature, token, privateToken: privateToken ?? "" };
 }
@@ -94,7 +94,7 @@ export async function startBrowserLogin(): Promise<string> {
     getService()
   )}&passport=${passport}&urlscheme=${scheme}`;
 
-  console.error(`[moodle-mcp] Abrindo navegador para login: ${loginUrl}`);
+  console.error(`[moodle-mcp] Opening browser to log in: ${loginUrl}`);
   openInBrowser(loginUrl);
 
   const deadline = Date.now() + TIMEOUT_MS;
@@ -105,15 +105,15 @@ export async function startBrowserLogin(): Promise<string> {
 
       const { signature, token } = parseCallback(rawUrl, scheme);
       if (!validateSignature(signature, siteUrl, passport)) {
-        throw new Error("Assinatura invalida no retorno do login SSO. Login abortado por seguranca.");
+        throw new Error("Invalid signature on SSO login callback. Aborting login for safety.");
       }
 
       saveToken(token);
-      console.error("[moodle-mcp] Login concluido, token salvo com seguranca.");
+      console.error("[moodle-mcp] Login complete, token saved securely.");
       return token;
     }
     await sleep(POLL_INTERVAL_MS);
   }
 
-  throw new Error("Tempo esgotado esperando o login no navegador (3 minutos).");
+  throw new Error("Timed out waiting for browser login (3 minutes).");
 }

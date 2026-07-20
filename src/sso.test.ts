@@ -13,7 +13,7 @@ function buildCallback(scheme: string, signature: string, token: string, private
 }
 
 describe("parseCallback", () => {
-  it("decodes o payload base64 e separa assinatura/token/token privado", () => {
+  it("decodes the base64 payload and splits signature/token/private token", () => {
     const url = buildCallback("moodlemcp", "SIGVALUE", "TOKENVALUE", "PRIVVALUE");
     expect(parseCallback(url, "moodlemcp")).toEqual({
       signature: "SIGVALUE",
@@ -22,7 +22,7 @@ describe("parseCallback", () => {
     });
   });
 
-  it("aceita ausencia do token privado", () => {
+  it("accepts a missing private token", () => {
     const url = buildCallback("moodlemcp", "SIGVALUE", "TOKENVALUE");
     expect(parseCallback(url, "moodlemcp")).toEqual({
       signature: "SIGVALUE",
@@ -31,7 +31,7 @@ describe("parseCallback", () => {
     });
   });
 
-  it("ignora a barra que o Windows as vezes acrescenta no final da URI", () => {
+  it("ignores the trailing slash Windows sometimes appends", () => {
     const url = buildCallback("moodlemcp", "SIGVALUE", "TOKENVALUE") + "/";
     expect(parseCallback(url, "moodlemcp")).toEqual({
       signature: "SIGVALUE",
@@ -40,31 +40,31 @@ describe("parseCallback", () => {
     });
   });
 
-  it("rejeita URL que nao comeca com o prefixo esperado", () => {
-    expect(() => parseCallback("outrascheme://token=abc", "moodlemcp")).toThrow();
+  it("rejects a URL that doesn't start with the expected prefix", () => {
+    expect(() => parseCallback("otherscheme://token=abc", "moodlemcp")).toThrow();
   });
 
-  it("rejeita payload decodificado sem token", () => {
-    const encoded = Buffer.from("SOEMENTEASSINATURA", "utf-8").toString("base64");
+  it("rejects a decoded payload without a token", () => {
+    const encoded = Buffer.from("SIGNATUREONLY", "utf-8").toString("base64");
     expect(() => parseCallback(`moodlemcp://token=${encoded}`, "moodlemcp")).toThrow();
   });
 });
 
 describe("validateSignature", () => {
-  it("aceita a assinatura md5(siteUrl + passport)", () => {
-    const siteUrl = "https://presencial.moodle.ufsc.br";
+  it("accepts the md5(siteUrl + passport) signature", () => {
+    const siteUrl = "https://moodle.example.edu";
     const passport = "123456789";
     const signature = md5(siteUrl + passport);
     expect(validateSignature(signature, siteUrl, passport)).toBe(true);
   });
 
-  it("aceita a variante http/https (fallback usado pelo app oficial)", () => {
+  it("accepts the http/https variant (fallback used by the official app)", () => {
     const passport = "123456789";
-    const httpSignature = md5("http://presencial.moodle.ufsc.br" + passport);
-    expect(validateSignature(httpSignature, "https://presencial.moodle.ufsc.br", passport)).toBe(true);
+    const httpSignature = md5("http://moodle.example.edu" + passport);
+    expect(validateSignature(httpSignature, "https://moodle.example.edu", passport)).toBe(true);
   });
 
-  it("rejeita assinatura incorreta", () => {
-    expect(validateSignature("assinaturaerrada", "https://presencial.moodle.ufsc.br", "123")).toBe(false);
+  it("rejects an incorrect signature", () => {
+    expect(validateSignature("wrongsignature", "https://moodle.example.edu", "123")).toBe(false);
   });
 });

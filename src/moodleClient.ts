@@ -25,8 +25,8 @@ let cachedUserId: number | null = null;
 async function fetchToken(): Promise<string> {
   if (cachedToken) return cachedToken;
 
-  // Prioridade: override explicito via env var > cofre criptografado (DPAPI) >
-  // login direto usuario/senha (so funciona em Moodle sem SSO/CAS).
+  // Priority: explicit env var override > DPAPI-encrypted vault >
+  // direct username/password login (only works on Moodle sites without SSO/CAS).
   if (process.env.MOODLE_TOKEN) {
     cachedToken = process.env.MOODLE_TOKEN;
     return cachedToken;
@@ -51,11 +51,11 @@ async function fetchToken(): Promise<string> {
 
   if (body.error) {
     throw new Error(
-      `Falha ao autenticar no Moodle (${body.errorcode ?? "erro"}): ${body.error}`
+      `Moodle authentication failed (${body.errorcode ?? "error"}): ${body.error}`
     );
   }
   if (!body.token) {
-    throw new Error("Moodle nao retornou um token de acesso.");
+    throw new Error("Moodle did not return an access token.");
   }
 
   cachedToken = body.token as string;
@@ -86,7 +86,7 @@ export async function callMoodleFunction<T = unknown>(
       await startBrowserLogin();
       return callMoodleFunction(wsfunction, params, true);
     }
-    throw new Error(`Erro do Moodle em ${wsfunction}: ${body.message} (${body.errorcode})`);
+    throw new Error(`Moodle error in ${wsfunction}: ${body.message} (${body.errorcode})`);
   }
 
   return body as T;

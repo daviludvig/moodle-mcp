@@ -8,36 +8,36 @@ afterEach(() => {
 });
 
 describe("requireEnv", () => {
-  it("retorna o valor quando definido", () => {
-    process.env.TEST_VAR = "valor";
-    expect(requireEnv("TEST_VAR")).toBe("valor");
+  it("returns the value when set", () => {
+    process.env.TEST_VAR = "value";
+    expect(requireEnv("TEST_VAR")).toBe("value");
   });
 
-  it("lanca erro quando ausente", () => {
+  it("throws when missing", () => {
     expect(() => requireEnv("TEST_VAR")).toThrow();
   });
 });
 
 describe("getMoodleUrl", () => {
-  it("remove barras finais", () => {
-    process.env.MOODLE_URL = "https://presencial.moodle.ufsc.br///";
-    expect(getMoodleUrl()).toBe("https://presencial.moodle.ufsc.br");
+  it("strips trailing slashes", () => {
+    process.env.MOODLE_URL = "https://moodle.example.edu///";
+    expect(getMoodleUrl()).toBe("https://moodle.example.edu");
   });
 });
 
 describe("getService", () => {
-  it("usa moodle_mobile_app como padrao", () => {
+  it("defaults to moodle_mobile_app", () => {
     expect(getService()).toBe("moodle_mobile_app");
   });
 
-  it("respeita MOODLE_SERVICE quando definido", () => {
-    process.env.MOODLE_SERVICE = "outro_servico";
-    expect(getService()).toBe("outro_servico");
+  it("respects MOODLE_SERVICE when set", () => {
+    process.env.MOODLE_SERVICE = "custom_service";
+    expect(getService()).toBe("custom_service");
   });
 });
 
 describe("getUrlScheme", () => {
-  it("usa moodlemcp como padrao", () => {
+  it("defaults to moodlemcp", () => {
     expect(getUrlScheme()).toBe("moodlemcp");
   });
 });
