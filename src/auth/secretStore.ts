@@ -49,6 +49,11 @@ export function saveToken(token: string): void {
   fs.writeFileSync(storePath, encrypted, "utf-8");
 }
 
+export function clearToken(): void {
+  const storePath = getStorePath();
+  if (fs.existsSync(storePath)) fs.unlinkSync(storePath);
+}
+
 export function loadToken(): string | null {
   const storePath = getStorePath();
   if (!fs.existsSync(storePath)) return null;
