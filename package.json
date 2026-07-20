@@ -14,7 +14,8 @@
     "dev": "tsx src/index.ts",
     "login": "node dist/cliLogin.js",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",
@@ -24,6 +25,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.10.2",
+    "@vitest/coverage-v8": "^4.1.10",
     "eslint": "^10.7.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
