@@ -48,9 +48,8 @@ src/
   moodle/
     client.ts    Moodle web service REST client (auth, retry, timeout, TTL)
     params.ts    Nested array/object -> Moodle bracket-notation param serializer
-  tools/         One file per Moodle feature area; each exports registerXTools(server)
-    courses.ts, grades.ts, assignments.ts, calendar.ts, completion.ts,
-    forums.ts, quizzes.ts, messages.ts, notifications.ts, auth.ts
+  tools/         One file per Moodle feature area (21 files, 41 tools);
+                 each exports registerXTools(server) — see src/tools/ for the list
   cli/
     login.ts     npm run login entry point
   env.ts         Shared config/env resolution
@@ -115,8 +114,29 @@ This opens your default browser at the Moodle login page. Once you sign in, the 
 | `moodle_get_quiz_attempt_review` | Per-question answers and feedback for a specific attempt |
 | `moodle_get_messages` | Lists private message conversations (read-only — sending is intentionally not implemented) |
 | `moodle_get_notifications` | Unread system notifications (grades released, new forum posts, etc.) |
+| `moodle_get_badges` | Badges the student has earned |
+| `moodle_get_course_groups` | The student's group membership in a course |
+| `moodle_get_course_timeline` | Enrolled courses classified past/in-progress/future, like the Moodle dashboard |
+| `moodle_get_recent_items` | Recently viewed activities/resources across all courses |
+| `moodle_get_glossaries` / `moodle_search_glossary` | Course glossaries and term search within one |
+| `moodle_get_choices` / `moodle_get_choice_results` | Choice (poll) activities and their results |
+| `moodle_get_feedbacks` / `moodle_get_feedback_analysis` | Feedback (survey) activities and aggregate analysis |
+| `moodle_get_wikis` / `moodle_get_wiki_pages` / `moodle_get_wiki_page_content` | Wiki activities and page content |
+| `moodle_get_lessons` / `moodle_get_lesson_grade` | Lesson activities and the student's grade |
+| `moodle_get_scorm_packages` / `moodle_get_scorm_progress` | SCORM packages and attempt/progress data |
+| `moodle_get_workshops` / `moodle_get_workshop_status` | Workshop (peer assessment) activities and status |
+| `moodle_get_bbb_sessions` / `moodle_get_bbb_recordings` | BigBlueButton sessions and recordings |
 | `moodle_login` | Forces a browser re-login (the other tools trigger this automatically on token expiry) |
 | `moodle_logout` | Deletes the saved token and clears the current session |
+
+Most tools default to "all enrolled courses" when `courseids` is omitted. A
+handful of activity-type tools (Lesson, Choice, Feedback, Wiki, SCORM,
+Workshop, BigBlueButton) were verified against the enabled-functions list but
+not against a real instance of that activity — none of this project's own
+test courses happen to use them. Their list-by-course calls are confirmed
+working; the per-instance detail calls follow Moodle's documented parameter
+conventions but carry a `// Not verified live` comment in the source until
+someone can confirm them against a course that actually has one.
 
 ## Connecting to Claude Code
 

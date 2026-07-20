@@ -13,6 +13,17 @@ import { registerForumTools } from "./tools/forums.js";
 import { registerQuizTools } from "./tools/quizzes.js";
 import { registerMessageTools } from "./tools/messages.js";
 import { registerNotificationTools } from "./tools/notifications.js";
+import { registerBadgeTools } from "./tools/badges.js";
+import { registerGroupTools } from "./tools/groups.js";
+import { registerDashboardTools } from "./tools/dashboard.js";
+import { registerGlossaryTools } from "./tools/glossary.js";
+import { registerChoiceTools } from "./tools/choice.js";
+import { registerFeedbackTools } from "./tools/feedback.js";
+import { registerWikiTools } from "./tools/wiki.js";
+import { registerLessonTools } from "./tools/lesson.js";
+import { registerScormTools } from "./tools/scorm.js";
+import { registerWorkshopTools } from "./tools/workshop.js";
+import { registerBigBlueButtonTools } from "./tools/bigbluebutton.js";
 
 config({ path: path.join(projectRoot, ".env") });
 
@@ -31,6 +42,17 @@ registerForumTools(server);
 registerQuizTools(server);
 registerMessageTools(server);
 registerNotificationTools(server);
+registerBadgeTools(server);
+registerGroupTools(server);
+registerDashboardTools(server);
+registerGlossaryTools(server);
+registerChoiceTools(server);
+registerFeedbackTools(server);
+registerWikiTools(server);
+registerLessonTools(server);
+registerScormTools(server);
+registerWorkshopTools(server);
+registerBigBlueButtonTools(server);
 
 async function main() {
   const transport = new StdioServerTransport();
