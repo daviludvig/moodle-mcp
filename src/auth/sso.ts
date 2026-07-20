@@ -1,17 +1,13 @@
 import { execFile, execFileSync } from "node:child_process";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { getMoodleUrl, getService, getUrlScheme, projectRoot } from "../env.js";
+import { parseCallback, validateSignature } from "./ssoProtocol.js";
 import { saveToken } from "./secretStore.js";
 
 const CALLBACK_PATH = path.join(projectRoot, ".sso-callback.json");
 const POLL_INTERVAL_MS = 1000;
 const TIMEOUT_MS = 3 * 60 * 1000; // 3 minutes for the user to log in in the browser
-
-function md5(value: string): string {
-  return crypto.createHash("md5").update(value, "ascii").digest("hex");
-}
 
 function ensureProtocolRegistered(): void {
   const scheme = getUrlScheme();
@@ -54,31 +50,6 @@ function openInBrowser(url: string): void {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-export function parseCallback(rawUrl: string, scheme: string): { signature: string; token: string; privateToken: string } {
-  const prefix = `${scheme}://token=`;
-  if (!rawUrl.startsWith(prefix)) {
-    throw new Error(`Unexpected callback URL: ${rawUrl}`);
-  }
-  // Windows sometimes appends a trailing "/" to the custom protocol URI.
-  const encoded = rawUrl.slice(prefix.length).replace(/\/$/, "");
-  // Moodle sends the "signature:::token:::private_token" payload base64-encoded
-  // (see admin/tool/mobile/launch.php: $apptoken = base64_encode($apptoken)).
-  const decoded = Buffer.from(encoded, "base64").toString("utf-8");
-  const [signature, token, privateToken] = decoded.split(":::");
-  if (!signature || !token) {
-    throw new Error("Callback URL does not contain a valid token.");
-  }
-  return { signature, token, privateToken: privateToken ?? "" };
-}
-
-export function validateSignature(signature: string, siteUrl: string, passport: string): boolean {
-  if (md5(siteUrl + passport) === signature) return true;
-  const swapped = siteUrl.includes("https://")
-    ? siteUrl.replace("https://", "http://")
-    : siteUrl.replace("http://", "https://");
-  return md5(swapped + passport) === signature;
 }
 
 export async function startBrowserLogin(): Promise<string> {

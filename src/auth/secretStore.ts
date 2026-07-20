@@ -7,7 +7,7 @@ const DEFAULT_STORE_PATH = path.join(os.homedir(), "AppData", "Roaming", "moodle
 
 // Allows pointing to an alternate file (used by tests, so they never touch
 // the user's real saved token).
-function getStorePath(): string {
+export function getStorePath(): string {
   return process.env.MOODLE_MCP_TOKEN_STORE ?? DEFAULT_STORE_PATH;
 }
 

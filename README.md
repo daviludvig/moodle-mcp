@@ -152,13 +152,14 @@ No credentials are needed in the command — everything is resolved from `.env` 
 ## Testing
 
 ```bash
-npm run lint    # ESLint
-npm run build   # tsc
-npm test        # Vitest — signature validation, callback parsing, env resolution,
-                # DPAPI roundtrip, param serialization, tool filtering logic
+npm run lint            # ESLint
+npm run build           # tsc
+npm run test:coverage   # Vitest + coverage gate
 ```
 
 CI runs the same three steps on `windows-latest` on every push and pull request (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)) — a Linux/macOS runner can't exercise the registry/DPAPI paths this project depends on.
+
+**Coverage is gated at 80% (statements/branches/functions/lines), but only on the actual logic layer** — `env.ts`, `moodle/client.ts`, `moodle/params.ts`, `auth/secretStore.ts`, `auth/ssoProtocol.ts` (see `vitest.config.ts`). The ~30 files under `src/tools/` are thin wrappers that call `callMoodleFunction` and forward Moodle's JSON response; they're measured and reported but not gated, because mocking the Moodle API just to hit a number there has near-zero signal — this project verifies those against a real Moodle account instead (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 
 To manually verify the full loop end to end, use the [MCP Inspector](https://github.com/modelcontextprotocol/inspector):
 
