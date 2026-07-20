@@ -2,8 +2,10 @@ import { z } from "zod";
 import { getMoodleUrl, getService, requireEnv } from "../env.js";
 import { loadToken } from "../auth/secretStore.js";
 import { startBrowserLogin } from "../auth/sso.js";
+import { buildMoodleParams, type MoodleParams } from "./params.js";
 
 const REQUEST_TIMEOUT_MS = 15_000;
+const TOKEN_TTL_MS = 8 * 60 * 60 * 1000; // 8h — see issue #13
 
 interface MoodleError {
   exception: string;
@@ -47,22 +49,38 @@ async function fetchWithTimeout(url: URL): Promise<unknown> {
 }
 
 let cachedToken: string | null = null;
+let cachedTokenAt: number | null = null;
 let cachedUserId: number | null = null;
 
+function isCachedTokenFresh(): boolean {
+  return cachedToken !== null && cachedTokenAt !== null && Date.now() - cachedTokenAt < TOKEN_TTL_MS;
+}
+
+function setCachedToken(token: string): void {
+  cachedToken = token;
+  cachedTokenAt = Date.now();
+}
+
+function clearCachedToken(): void {
+  cachedToken = null;
+  cachedTokenAt = null;
+  cachedUserId = null;
+}
+
 async function fetchToken(): Promise<string> {
-  if (cachedToken) return cachedToken;
+  if (isCachedTokenFresh()) return cachedToken as string;
 
   // Priority: explicit env var override > DPAPI-encrypted vault >
   // direct username/password login (only works on Moodle sites without SSO/CAS).
   if (process.env.MOODLE_TOKEN) {
-    cachedToken = process.env.MOODLE_TOKEN;
-    return cachedToken;
+    setCachedToken(process.env.MOODLE_TOKEN);
+    return cachedToken as string;
   }
 
   const stored = loadToken();
   if (stored) {
-    cachedToken = stored;
-    return cachedToken;
+    setCachedToken(stored);
+    return cachedToken as string;
   }
 
   const username = requireEnv("MOODLE_USERNAME");
@@ -84,13 +102,13 @@ async function fetchToken(): Promise<string> {
     throw new Error("Moodle did not return an access token.");
   }
 
-  cachedToken = body.token;
-  return cachedToken;
+  setCachedToken(body.token);
+  return cachedToken as string;
 }
 
 export async function callMoodleFunction<T = unknown>(
   wsfunction: string,
-  params: Record<string, string | number | boolean | undefined> = {},
+  params: MoodleParams = {},
   isRetry = false
 ): Promise<T> {
   const token = await fetchToken();
@@ -99,16 +117,15 @@ export async function callMoodleFunction<T = unknown>(
   url.searchParams.set("wstoken", token);
   url.searchParams.set("wsfunction", wsfunction);
   url.searchParams.set("moodlewsrestformat", "json");
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined) url.searchParams.set(key, String(value));
+  for (const [key, value] of Object.entries(buildMoodleParams(params))) {
+    url.searchParams.set(key, value);
   }
 
   const body = await fetchWithTimeout(url);
 
   if (isMoodleError(body)) {
     if (!isRetry && TOKEN_ERROR_CODES.has(body.errorcode)) {
-      cachedToken = null;
-      cachedUserId = null;
+      clearCachedToken();
       await startBrowserLogin();
       return callMoodleFunction(wsfunction, params, true);
     }
@@ -134,6 +151,5 @@ export async function getEnrolledCourses(): Promise<Array<z.infer<typeof CourseS
 
 /** Clears the in-memory session (token + userid cache). Used by moodle_logout. */
 export function resetSession(): void {
-  cachedToken = null;
-  cachedUserId = null;
+  clearCachedToken();
 }

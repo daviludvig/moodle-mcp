@@ -17,7 +17,7 @@ Most Moodle integrations assume you can just POST a username and password to `lo
 - **Works with CAS/SAML-protected Moodle sites** — no admin token needed.
 - **No plaintext secrets on disk.** The access token is encrypted with Windows DPAPI (the same mechanism behind saved Wi-Fi passwords) and is only decryptable by your Windows account, on this machine.
 - **Self-healing auth.** If the token expires mid-conversation, the affected tool call automatically reopens the browser, waits for you to log in, and retries.
-- **Small, typed, tested surface.** No framework, no unnecessary abstractions — five MCP tools mapped directly to Moodle web service calls.
+- **Small, typed, tested surface.** No framework, no unnecessary abstractions — MCP tools mapped directly to Moodle web service calls, grouped by domain under [`src/tools/`](src/tools).
 
 ## How it works
 
@@ -46,11 +46,15 @@ src/
     secretStore.ts
     ssoHandler.ts
   moodle/
-    client.ts    Moodle web service REST client
+    client.ts    Moodle web service REST client (auth, retry, timeout, TTL)
+    params.ts    Nested array/object -> Moodle bracket-notation param serializer
+  tools/         One file per Moodle feature area; each exports registerXTools(server)
+    courses.ts, grades.ts, assignments.ts, calendar.ts, completion.ts,
+    forums.ts, quizzes.ts, messages.ts, notifications.ts, auth.ts
   cli/
     login.ts     npm run login entry point
   env.ts         Shared config/env resolution
-  index.ts       MCP server + tool definitions
+  index.ts       Wires the MCP server together and registers all tool modules
 tests/           Mirrors src/, one test file per tested module
 ```
 
@@ -96,9 +100,23 @@ This opens your default browser at the Moodle login page. Once you sign in, the 
 | `moodle_whoami` | Confirms authentication and returns basic info about the logged-in user |
 | `moodle_list_courses` | Lists the courses the user is enrolled in |
 | `moodle_get_course_contents` | Sections, lessons and materials for a course (`courseid`) |
+| `moodle_get_module_files` | Downloadable files (slides, PDFs, folders) from a course, with direct URLs |
 | `moodle_get_grades` | Overall grade summary (no `courseid`) or a per-course breakdown |
 | `moodle_get_assignments` | Assignments and due dates, for one or all enrolled courses |
+| `moodle_get_pending_submissions` | Only the assignments not yet submitted, filtered and sorted by urgency |
+| `moodle_get_calendar_events` | Upcoming exams/deadlines/events, sorted by time |
+| `moodle_get_course_completion` | Overall course completion % (some institutions disable this report for students) |
+| `moodle_get_activities_completion` | Per-activity completion status within a course |
+| `moodle_get_forums` | Lists the discussion forums in a course |
+| `moodle_get_forum_discussions` | Discussion topics within a forum |
+| `moodle_get_forum_posts` | Posts/replies within a discussion |
+| `moodle_get_quizzes` | Lists a course's quizzes, due dates and attempts allowed |
+| `moodle_get_quiz_attempts` | The student's previous attempts on a quiz |
+| `moodle_get_quiz_attempt_review` | Per-question answers and feedback for a specific attempt |
+| `moodle_get_messages` | Lists private message conversations (read-only — sending is intentionally not implemented) |
+| `moodle_get_notifications` | Unread system notifications (grades released, new forum posts, etc.) |
 | `moodle_login` | Forces a browser re-login (the other tools trigger this automatically on token expiry) |
+| `moodle_logout` | Deletes the saved token and clears the current session |
 
 ## Connecting to Claude Code
 
@@ -113,7 +131,8 @@ No credentials are needed in the command — everything is resolved from `.env` 
 ```bash
 npm run lint    # ESLint
 npm run build   # tsc
-npm test        # Vitest — signature validation, callback parsing, env resolution, DPAPI roundtrip
+npm test        # Vitest — signature validation, callback parsing, env resolution,
+                # DPAPI roundtrip, param serialization, tool filtering logic
 ```
 
 CI runs the same three steps on `windows-latest` on every push and pull request (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)) — a Linux/macOS runner can't exercise the registry/DPAPI paths this project depends on.
@@ -130,6 +149,10 @@ npx @modelcontextprotocol/inspector node dist/index.js
 - The custom protocol handler (`HKEY_CURRENT_USER\Software\Classes\moodlemcp`) is scoped to your user account and can be removed at any time with `reg delete HKCU\Software\Classes\moodlemcp /f`.
 - The login callback's signature is verified before any token is trusted (see [How it works](#how-it-works)) — a spoofed callback URL is rejected.
 - `.env` and the DPAPI-encrypted token file are both git-ignored; no secret should ever reach a commit.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the testing checklist, and how to add a new tool.
 
 ## License
 
