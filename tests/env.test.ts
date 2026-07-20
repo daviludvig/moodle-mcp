@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { getMoodleUrl, getService, getUrlScheme, requireEnv } from "./env.js";
+import { getMoodleUrl, getService, getUrlScheme, requireEnv } from "../src/env.js";
 
 const KEYS = ["MOODLE_URL", "MOODLE_SERVICE", "MOODLE_MCP_URLSCHEME", "TEST_VAR"];
 

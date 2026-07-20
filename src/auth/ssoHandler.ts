@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const projectRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const projectRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CALLBACK_PATH = path.join(projectRoot, ".sso-callback.json");
 
 const rawUrl = process.argv[2];

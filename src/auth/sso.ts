@@ -2,7 +2,7 @@ import { execFile, execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { getMoodleUrl, getService, getUrlScheme, projectRoot } from "./env.js";
+import { getMoodleUrl, getService, getUrlScheme, projectRoot } from "../env.js";
 import { saveToken } from "./secretStore.js";
 
 const CALLBACK_PATH = path.join(projectRoot, ".sso-callback.json");
@@ -15,8 +15,8 @@ function md5(value: string): string {
 
 function ensureProtocolRegistered(): void {
   const scheme = getUrlScheme();
-  const handlerPath = path.join(projectRoot, "dist", "ssoHandler.js");
-  const vbsPath = path.join(projectRoot, "dist", "sso-launcher.vbs");
+  const handlerPath = path.join(projectRoot, "dist", "auth", "ssoHandler.js");
+  const vbsPath = path.join(projectRoot, "dist", "auth", "sso-launcher.vbs");
 
   // wscript.exe running a .vbs that calls WScript.Shell.Run with a hidden
   // window (style 0) is the standard Windows way to launch a console app

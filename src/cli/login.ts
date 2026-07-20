@@ -1,7 +1,7 @@
 import { config } from "dotenv";
 import path from "node:path";
-import { projectRoot } from "./env.js";
-import { startBrowserLogin } from "./sso.js";
+import { projectRoot } from "../env.js";
+import { startBrowserLogin } from "../auth/sso.js";
 
 config({ path: path.join(projectRoot, ".env") });
 

@@ -4,8 +4,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { projectRoot } from "./env.js";
-import { callMoodleFunction, getCurrentUserId } from "./moodleClient.js";
-import { startBrowserLogin } from "./sso.js";
+import { callMoodleFunction, getCurrentUserId } from "./moodle/client.js";
+import { startBrowserLogin } from "./auth/sso.js";
 
 config({ path: path.join(projectRoot, ".env") });
 

@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { parseCallback, validateSignature } from "./sso.js";
+import { parseCallback, validateSignature } from "../../src/auth/sso.js";
 
 function md5(value: string): string {
   return crypto.createHash("md5").update(value, "ascii").digest("hex");
