@@ -25,11 +25,21 @@ const DECRYPT_SCRIPT =
   "$bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure); " +
   "[System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)";
 
+// Quando o processo pai e o PowerShell Core (pwsh, usado por padrao nos
+// runners do GitHub Actions em Windows), o PSModulePath herdado aponta para
+// os caminhos de modulo do Core e o Windows PowerShell 5.1 filho nao acha
+// seus proprios modulos embutidos. Removendo a variavel, o powershell.exe
+// recalcula o proprio default e acha Microsoft.PowerShell.Security normalmente.
+function getCleanEnv(): NodeJS.ProcessEnv {
+  const { PSModulePath, ...rest } = process.env;
+  return rest;
+}
+
 export function saveToken(token: string): void {
   const encrypted = execFileSync(
     "powershell.exe",
     ["-NoProfile", "-NonInteractive", "-Command", ENCRYPT_SCRIPT],
-    { input: token + "\n", encoding: "utf-8", windowsHide: true }
+    { input: token + "\n", encoding: "utf-8", windowsHide: true, env: getCleanEnv() }
   ).trim();
 
   const storePath = getStorePath();
@@ -47,7 +57,7 @@ export function loadToken(): string | null {
     const token = execFileSync(
       "powershell.exe",
       ["-NoProfile", "-NonInteractive", "-Command", DECRYPT_SCRIPT],
-      { input: encrypted + "\n", encoding: "utf-8", windowsHide: true }
+      { input: encrypted + "\n", encoding: "utf-8", windowsHide: true, env: getCleanEnv() }
     ).trim();
     return token || null;
   } catch {
