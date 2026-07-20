@@ -4,8 +4,9 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { projectRoot } from "./env.js";
-import { callMoodleFunction, getCurrentUserId } from "./moodle/client.js";
+import { clearToken } from "./auth/secretStore.js";
 import { startBrowserLogin } from "./auth/sso.js";
+import { callMoodleFunction, getCurrentUserId, getEnrolledCourses, resetSession } from "./moodle/client.js";
 
 config({ path: path.join(projectRoot, ".env") });
 
@@ -35,8 +36,7 @@ server.registerTool(
     inputSchema: {},
   },
   async () => {
-    const userid = await getCurrentUserId();
-    const courses = await callMoodleFunction("core_enrol_get_users_courses", { userid });
+    const courses = await getEnrolledCourses();
     return { content: [{ type: "text", text: JSON.stringify(courses, null, 2) }] };
   }
 );
@@ -96,11 +96,7 @@ server.registerTool(
   async ({ courseids }) => {
     let ids = courseids;
     if (!ids || ids.length === 0) {
-      const userid = await getCurrentUserId();
-      const courses = await callMoodleFunction<Array<{ id: number }>>(
-        "core_enrol_get_users_courses",
-        { userid }
-      );
+      const courses = await getEnrolledCourses();
       ids = courses.map((c) => c.id);
     }
     const params: Record<string, string> = {};
@@ -108,6 +104,77 @@ server.registerTool(
       params[`courseids[${i}]`] = String(id);
     });
     const result = await callMoodleFunction("mod_assign_get_assignments", params);
+    return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+  }
+);
+
+server.registerTool(
+  "moodle_get_calendar_events",
+  {
+    title: "Calendar events",
+    description:
+      "Returns upcoming calendar events (exams, due dates, special classes) across all enrolled courses, " +
+      "sorted by time.",
+    inputSchema: {
+      timestart: z
+        .number()
+        .optional()
+        .describe("Unix timestamp (seconds) to start from. Defaults to now."),
+      timeend: z.number().optional().describe("Unix timestamp (seconds) to end at. Omit for no upper bound."),
+      limit: z.number().optional().describe("Max number of events to return. Defaults to 20."),
+    },
+  },
+  async ({ timestart, timeend, limit }) => {
+    const result = await callMoodleFunction("core_calendar_get_action_events_by_timesort", {
+      timesortfrom: timestart,
+      timesortto: timeend,
+      limitnum: limit ?? 20,
+    });
+    return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+  }
+);
+
+server.registerTool(
+  "moodle_get_course_completion",
+  {
+    title: "Course completion status",
+    description:
+      "Returns the overall completion percentage and remaining criteria for a course. " +
+      "Note: some institutions disable this report for students (Moodle returns a " +
+      "'cannotviewreport' error in that case) — moodle_get_activities_completion is a " +
+      "more reliable per-activity alternative.",
+    inputSchema: {
+      courseid: z.number().describe("Numeric course ID (obtained via moodle_list_courses)"),
+    },
+  },
+  async ({ courseid }) => {
+    const userid = await getCurrentUserId();
+    const result = await callMoodleFunction("core_completion_get_course_completion_status", {
+      courseid,
+      userid,
+    });
+    return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+  }
+);
+
+server.registerTool(
+  "moodle_get_activities_completion",
+  {
+    title: "Activity completion status",
+    description:
+      "Returns the completion status (completed, pending, not started) of each trackable " +
+      "activity in a course. Empty results mean the course doesn't have activity completion " +
+      "tracking enabled, not that something is broken.",
+    inputSchema: {
+      courseid: z.number().describe("Numeric course ID (obtained via moodle_list_courses)"),
+    },
+  },
+  async ({ courseid }) => {
+    const userid = await getCurrentUserId();
+    const result = await callMoodleFunction("core_completion_get_activities_completion_status", {
+      courseid,
+      userid,
+    });
     return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
   }
 );
@@ -125,6 +192,22 @@ server.registerTool(
   async () => {
     await startBrowserLogin();
     return { content: [{ type: "text", text: "Login complete, token saved securely (DPAPI)." }] };
+  }
+);
+
+server.registerTool(
+  "moodle_logout",
+  {
+    title: "Log out and clear the saved Moodle token",
+    description:
+      "Deletes the encrypted token saved on this machine and clears the current session. " +
+      "The next tool call (or moodle_login) will trigger a fresh browser login.",
+    inputSchema: {},
+  },
+  async () => {
+    clearToken();
+    resetSession();
+    return { content: [{ type: "text", text: "Logged out. The saved token was deleted." }] };
   }
 );
 

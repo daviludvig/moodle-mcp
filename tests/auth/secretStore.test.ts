@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { loadToken, saveToken } from "../../src/auth/secretStore.js";
+import { clearToken, loadToken, saveToken } from "../../src/auth/secretStore.js";
 
 let storePath: string;
 
@@ -30,5 +30,17 @@ describe("secretStore (DPAPI)", () => {
     saveToken("test-token-abc123");
     const raw = fs.readFileSync(storePath, "utf-8");
     expect(raw).not.toContain("test-token-abc123");
+  });
+
+  it("clearToken removes the stored file", () => {
+    saveToken("test-token-abc123");
+    expect(fs.existsSync(storePath)).toBe(true);
+    clearToken();
+    expect(fs.existsSync(storePath)).toBe(false);
+    expect(loadToken()).toBeNull();
+  });
+
+  it("clearToken is a no-op when nothing is saved", () => {
+    expect(() => clearToken()).not.toThrow();
   });
 });
