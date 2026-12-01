@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileNameFromUrl, searchCourseContents, uniquePath } from "../../../src/tools/core/files.js";
+import { excerptAround, fileNameFromUrl, searchCourseContents, searchDiscussions, uniquePath } from "../../../src/tools/core/files.js";
 
 describe("fileNameFromUrl", () => {
   it("decodes the last path segment", () => {
@@ -75,5 +75,45 @@ describe("uniquePath", () => {
     expect(uniquePath("C:/d/Aula.pdf", used)).toBe("C:/d/Aula.pdf");
     expect(uniquePath("C:/d/aula.pdf", used)).toBe("C:/d/aula (2).pdf");
     expect(uniquePath("C:/d/Aula.pdf", used)).toBe("C:/d/Aula (3).pdf");
+  });
+});
+
+describe("searchDiscussions", () => {
+  const forum = { course: 7, name: "Avisos", cmid: 70 };
+  const discussions = [
+    {
+      discussion: 501,
+      subject: "Prova 2",
+      message: "<p>A prova vai cobrir <b>interpolação</b> polinomial e splines.</p>",
+      userfullname: "Prof. Ana",
+      created: 1_700_000_000,
+    },
+    { discussion: 502, subject: "Sala nova", message: "<p>Aula no lab 3.</p>", created: 1_700_000_100 },
+  ];
+
+  it("matches subject and opening post, ignoring accents, and returns the discussion id", () => {
+    const hits = searchDiscussions(forum, discussions, "interpolacao prova");
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ courseid: 7, forum: "Avisos", forumCmid: 70, discussionid: 501, author: "Prof. Ana" });
+    expect(hits[0].excerpt).toContain("interpolação polinomial");
+  });
+
+  it("returns nothing when a word is missing or the query is blank", () => {
+    expect(searchDiscussions(forum, discussions, "interpolacao lab")).toEqual([]);
+    expect(searchDiscussions(forum, discussions, " ")).toEqual([]);
+  });
+});
+
+describe("excerptAround", () => {
+  it("cuts around the first matching word and marks the cuts", () => {
+    const text = `${"a".repeat(200)} alvo ${"b".repeat(200)}`;
+    const excerpt = excerptAround(text, ["alvo"]);
+    expect(excerpt.startsWith("...")).toBe(true);
+    expect(excerpt.endsWith("...")).toBe(true);
+    expect(excerpt).toContain("alvo");
+  });
+
+  it("keeps short texts whole", () => {
+    expect(excerptAround("Prova  na\nsexta", ["prova"])).toBe("Prova na sexta");
   });
 });

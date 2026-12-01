@@ -16,7 +16,7 @@ afterEach(() => {
   if (fs.existsSync(storePath)) fs.unlinkSync(storePath);
 });
 
-describe("secretStore (DPAPI)", () => {
+describe.runIf(process.platform === "win32")("secretStore (DPAPI)", () => {
   it("returns null when no token is saved", () => {
     expect(loadToken()).toBeNull();
   });
@@ -57,5 +57,44 @@ describe("secretStore (DPAPI)", () => {
     delete process.env.MOODLE_MCP_TOKEN_STORE;
     const result = getStorePath();
     expect(result).toBe(path.join(os.homedir(), "AppData", "Roaming", "moodle-mcp", "token.dat"));
+  });
+});
+
+describe("secretStore (macOS/Linux owner-only file)", () => {
+  const realPlatform = Object.getOwnPropertyDescriptor(process, "platform") as PropertyDescriptor;
+
+  beforeEach(() => {
+    Object.defineProperty(process, "platform", { value: "linux" });
+  });
+
+  afterEach(() => {
+    Object.defineProperty(process, "platform", realPlatform);
+    delete process.env.XDG_CONFIG_HOME;
+  });
+
+  it("saves, loads and clears the token", () => {
+    saveToken("plain-token-xyz");
+    expect(loadToken()).toBe("plain-token-xyz");
+    clearToken();
+    expect(loadToken()).toBeNull();
+  });
+
+  it("overwrites an existing token", () => {
+    saveToken("first");
+    saveToken("second");
+    expect(loadToken()).toBe("second");
+  });
+
+  it.runIf(realPlatform.value !== "win32")("makes the file readable by its owner only", () => {
+    saveToken("plain-token-xyz");
+    expect(fs.statSync(storePath).mode & 0o777).toBe(0o600);
+  });
+
+  it("defaults to $XDG_CONFIG_HOME/moodle-mcp/token, else ~/.config/moodle-mcp/token", () => {
+    delete process.env.MOODLE_MCP_TOKEN_STORE;
+    process.env.XDG_CONFIG_HOME = path.join(os.tmpdir(), "xdg");
+    expect(getStorePath()).toBe(path.join(os.tmpdir(), "xdg", "moodle-mcp", "token"));
+    delete process.env.XDG_CONFIG_HOME;
+    expect(getStorePath()).toBe(path.join(os.homedir(), ".config", "moodle-mcp", "token"));
   });
 });

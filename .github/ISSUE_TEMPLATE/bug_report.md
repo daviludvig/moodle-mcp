@@ -20,7 +20,7 @@ What's broken?
 
 ## Environment
 
-- Windows version:
+- OS and version (Windows / macOS / Linux):
 - Node version (`node -v`):
 - Moodle version (if known):
 

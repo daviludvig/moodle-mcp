@@ -28,20 +28,22 @@ import { registerLessonTools } from "./tools/activities/lesson.js";
 import { registerScormTools } from "./tools/activities/scorm.js";
 import { registerWorkshopTools } from "./tools/activities/workshop.js";
 import { registerBigBlueButtonTools } from "./tools/activities/bigbluebutton.js";
+import { registerAttendanceTools } from "./tools/activities/attendance.js";
 
 config({ path: path.join(projectRoot, ".env"), quiet: true }); // dotenv logs to stdout, which would corrupt the MCP stdio stream
 
 // Sent to the client at connect time: a map from common requests to the right tools.
-const INSTRUCTIONS = `Read-only access to the user's Moodle (they are a student).
+const INSTRUCTIONS = `Access to the user's Moodle (they are a student). Everything is read-only except moodle_mark_attendance: call it only when the user explicitly asks to mark attendance.
 Login is automatic: any tool opens the browser login when needed. Just call the tool, and never ask the user for a password or token.
 Where to start:
 - "What do I have to do / what's due / plan my week": moodle_get_overview.
 - "What's new": moodle_get_announcements, moodle_get_course_updates, moodle_get_notifications.
-- Find material ("slides about X", "list 3", "syllabus"): moodle_search_materials, then moodle_read_activity (courseid + cmid) or moodle_read_file (fileurl).
+- Find material or what a teacher said ("slides about X", "list 3", "where was Y mentioned"): moodle_search_materials, then moodle_read_activity (courseid + cmid) or moodle_read_file (fileurl).
 - Read an assignment (statement, attachments, due date, my status, feedback): moodle_read_activity on its cmid.
 - Grades: moodle_get_grades (no courseid = all courses; with courseid = item breakdown).
 - Course teachers and syllabus summary: moodle_get_course_info.
 - Download a whole course: moodle_download_course_files.
+- Attendance / absences ("how many classes did I miss"): moodle_get_attendance.
 Course ids come from moodle_list_courses. Tools that take no courseids cover this semester's courses. Timestamps are Unix seconds.`;
 
 const server = new McpServer({ name: "moodle-mcp", version: "0.2.0" }, { instructions: INSTRUCTIONS });
@@ -69,6 +71,7 @@ registerLessonTools(server);
 registerScormTools(server);
 registerWorkshopTools(server);
 registerBigBlueButtonTools(server);
+registerAttendanceTools(server);
 registerPrompts(server);
 
 async function main() {

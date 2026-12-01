@@ -5,7 +5,7 @@
 [![CI](https://github.com/daviludvig/moodle-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/daviludvig/moodle-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)](https://nodejs.org)
-[![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)](#requirements)
+[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-informational)](#requirements)
 [![MCP](https://img.shields.io/badge/MCP-server-8A2BE2)](https://modelcontextprotocol.io)
 
 ```text
@@ -16,7 +16,7 @@ Claude: (logs you in through the browser if needed, checks your deadlines, reads
 - **No tokens, no passwords.** You log in on your university's normal Moodle page in your browser. That works with SSO too (CAS, SAML, gov.br).
 - **Login happens on its own.** On first use, or when your session expires, a browser window opens. You sign in, and Claude carries on with your request.
 - **Reads your course files.** Claude gets the text of PDFs page by page, reads text files, and sees images.
-- **Read-only.** It never submits, posts or sends anything on your behalf.
+- **Read-only by default.** It never submits, posts or sends anything. The one exception is marking your own attendance, and only when you ask for it.
 
 ## Quick start
 
@@ -29,6 +29,10 @@ npm install -g github:daviludvig/moodle-mcp
 **2. Add it to Claude Code.** Replace the URL with your Moodle's address, the one you open in the browser:
 
 ```bash
+# macOS / Linux
+claude mcp add moodle -s user -e MOODLE_URL=https://moodle.your-university.edu -- moodle-mcp
+
+# Windows
 claude mcp add moodle -s user -e MOODLE_URL=https://moodle.your-university.edu -- cmd /c moodle-mcp
 ```
 
@@ -51,13 +55,13 @@ Open **Settings → Developer → Edit Config** and add:
 }
 ```
 
-Restart Claude Desktop.
+On macOS and Linux, use `"command": "moodle-mcp"` and drop `args`. Restart Claude Desktop.
 </details>
 
 <details>
 <summary><b>VS Code (GitHub Copilot)</b></summary>
 
-Add to `.vscode/mcp.json` (or run **MCP: Open User Configuration**):
+Add to `.vscode/mcp.json` (or run **MCP: Open User Configuration**). On macOS and Linux, use `"command": "moodle-mcp"` and drop `args`:
 
 ```json
 {
@@ -75,7 +79,7 @@ Add to `.vscode/mcp.json` (or run **MCP: Open User Configuration**):
 <details>
 <summary><b>Cursor</b></summary>
 
-Add to `~/.cursor/mcp.json`:
+Add to `~/.cursor/mcp.json`. On macOS and Linux, use `"command": "moodle-mcp"` and drop `args`:
 
 ```json
 {
@@ -125,20 +129,21 @@ Ready-made recipes for the most common requests. Each one tells Claude which too
 | Area | Tools |
 |---|---|
 | **Start here** | `moodle_get_overview`: this semester's courses, pending work, deadlines, recent announcements and unread counts, in one call |
-| **Read material** | `moodle_search_materials` (search all courses, ignoring accents), `moodle_read_activity` (any item: Page, Book, Label, File, Folder, URL, Assignment), `moodle_read_file` (PDF text by page, text, images), `moodle_download_course_files` |
+| **Read material** | `moodle_search_materials` (search all courses and their forum posts, ignoring accents), `moodle_read_activity` (any item: Page, Book, Label, File, Folder, URL, Assignment), `moodle_read_file` (PDF text by page, text, images), `moodle_download_course_files` |
 | **Courses** | `moodle_list_courses`, `moodle_get_course_info` (teachers and syllabus), `moodle_get_course_contents`, `moodle_get_module_files`, `moodle_get_course_updates` (what changed recently) |
 | **Deadlines and assignments** | `moodle_get_pending_submissions`, `moodle_get_assignments`, `moodle_get_submission_status` (grade and teacher feedback), `moodle_get_calendar_events`, `moodle_get_course_timeline`, `moodle_get_recent_items` |
 | **Grades and progress** | `moodle_get_grades`, `moodle_get_course_completion`, `moodle_get_activities_completion`, `moodle_get_badges` |
 | **Communication** | `moodle_get_announcements`, `moodle_get_forums`, `moodle_get_forum_discussions`, `moodle_get_forum_posts`, `moodle_get_messages`, `moodle_get_conversation_messages`, `moodle_get_notifications`, `moodle_get_course_groups` |
 | **Quizzes** | `moodle_get_quizzes`, `moodle_get_quiz_attempts`, `moodle_get_quiz_attempt_review` |
 | **Other activities** | Glossary, Choice, Feedback, Wiki, Lesson, SCORM, Workshop, BigBlueButton (sessions and recordings) |
+| **Attendance** | `moodle_get_attendance` (your attendance percentage and open sessions), `moodle_mark_attendance` (marks your own attendance in an open session, only when you ask; needs the Attendance plugin) |
 | **Account** | `moodle_whoami`, `moodle_login` (force a new login), `moodle_logout` |
 
 Tools that take no course cover this semester's courses. If your Moodle doesn't set course end dates, a course counts as current for about six months after it starts. Word and PowerPoint files are saved to your temp folder, and the tool returns the file path so your client can open them.
 
 ## Requirements
 
-- **Windows 10 or 11.** The browser login relies on Windows features (see [Security](#security)). macOS and Linux support is tracked in [#11](https://github.com/daviludvig/moodle-mcp/issues/11).
+- **Windows 10/11, macOS or Linux** (Linux needs `xdg-utils`, which desktop distributions ship).
 - **Node.js 20+.**
 - A Moodle site that has the **mobile app** enabled. Almost every site does: if the official Moodle app works for you, this works too.
 
@@ -147,7 +152,7 @@ Tools that take no course cover this semester's courses. If your Moodle doesn't 
 <details>
 <summary><b>The browser didn't open / login timed out</b></summary>
 
-You have 3 minutes to log in. Ask again, or run the `moodle_login` tool. If your browser asks whether to open "Moodle MCP", allow it: that step hands the login back to the server.
+You have 3 minutes to log in. Ask again, or run the `moodle_login` tool. If your browser asks whether to open "Moodle MCP" (or a `moodlemcp` link), allow it: that step hands the login back to the server.
 </details>
 
 <details>
@@ -171,10 +176,15 @@ Run `moodle_logout`. The next request opens the login again.
 ## Security
 
 - Your password never passes through this tool. You type it on your Moodle's own page.
-- The session token is encrypted with Windows DPAPI and saved at `%APPDATA%\moodle-mcp\token.dat`. Only your Windows account on this machine can read it.
+- Where the session token is kept:
+  - **Windows:** encrypted with DPAPI at `%APPDATA%\moodle-mcp\token.dat`. Only your Windows account on this machine can decrypt it.
+  - **macOS / Linux:** at `~/.config/moodle-mcp/token`, readable only by your user (permissions 600), the way `gh` and `ssh` keep credentials.
 - Each login callback is signature-checked, so a forged login link is rejected.
 - Files are only downloaded from your own Moodle site. The token is never sent anywhere else.
-- To undo everything: run `moodle_logout`, then `reg delete HKCU\Software\Classes\moodlemcp /f`.
+- To undo everything, run `moodle_logout`, then remove the `moodlemcp://` login handler:
+  - **Windows:** `reg delete HKCU\Software\Classes\moodlemcp /f`
+  - **macOS:** `rm -rf ~/Library/Application\ Support/moodle-mcp`
+  - **Linux:** `rm ~/.local/share/applications/moodlemcp-handler.desktop`
 
 ## Contributing
 

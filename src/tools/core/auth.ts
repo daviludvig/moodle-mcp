@@ -16,7 +16,7 @@ export function registerAuthTools(server: McpServer): void {
     },
     async () => {
       await startBrowserLogin();
-      return { content: [{ type: "text", text: "Login complete, token saved securely (DPAPI)." }] };
+      return { content: [{ type: "text", text: "Login complete, token saved securely." }] };
     }
   );
 
