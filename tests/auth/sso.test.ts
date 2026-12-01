@@ -1,0 +1,62 @@
+import fs from "node:fs";
+import { describe, expect, it } from "vitest";
+import {
+  CALLBACK_PATH,
+  linuxDesktopEntry,
+  linuxLauncherScript,
+  macHandlerScript,
+  openInBrowser,
+  registerUrlHandler,
+} from "../../src/auth/sso.js";
+
+describe("linuxDesktopEntry", () => {
+  it("points the scheme at the launcher without quotes (generic xdg-open keeps them literally)", () => {
+    const entry = linuxDesktopEntry("moodlemcp", "/home/ana/.local/share/moodle-mcp/moodlemcp-handler");
+    expect(entry).toContain("Exec=/home/ana/.local/share/moodle-mcp/moodlemcp-handler %u");
+    expect(entry).toContain("MimeType=x-scheme-handler/moodlemcp;");
+    expect(entry).toContain("NoDisplay=true");
+  });
+
+  it("quotes and escapes the path only when it has to", () => {
+    expect(linuxDesktopEntry("s", "/home/a b/h")).toContain('Exec="/home/a b/h" %u');
+    expect(linuxDesktopEntry("s", '/we"ird$path')).toContain('Exec="/we\\"ird\\$path" %u');
+  });
+});
+
+describe("linuxLauncherScript", () => {
+  it("execs node on the handler with the URL, single-quoting paths for sh", () => {
+    expect(linuxLauncherScript("/usr/bin/node", "/home/a b/it's/ssoHandler.js")).toBe(
+      "#!/bin/sh\nexec '/usr/bin/node' '/home/a b/it'\\''s/ssoHandler.js' \"$1\"\n"
+    );
+  });
+});
+
+describe("macHandlerScript", () => {
+  it("forwards the opened URL to node and the handler, shell-quoted", () => {
+    const lines = macHandlerScript("/opt/node", '/Users/x/my "dir"/ssoHandler.js');
+    expect(lines[0]).toBe("on open location theURL");
+    expect(lines[1]).toBe(
+      '  do shell script quoted form of "/opt/node" & " " & quoted form of "/Users/x/my \\"dir\\"/ssoHandler.js" & " " & quoted form of theURL'
+    );
+    expect(lines[2]).toBe("end open location");
+  });
+});
+
+// Real OS round trip: register moodlemcp://, open a URL with it, and check
+// that dist/auth/ssoHandler.js received it. Needs `npm run build` first and
+// changes this user's URL handler, so it only runs when asked (CI sets it).
+describe.runIf(process.env.MOODLE_MCP_E2E_HANDLER === "1")("URL handler round trip", () => {
+  it("delivers a moodlemcp:// URL to the handler", async () => {
+    if (fs.existsSync(CALLBACK_PATH)) fs.unlinkSync(CALLBACK_PATH);
+    registerUrlHandler();
+    openInBrowser("moodlemcp://token=e2e-check");
+
+    const deadline = Date.now() + 60_000;
+    while (!fs.existsSync(CALLBACK_PATH) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 500));
+    expect(fs.existsSync(CALLBACK_PATH)).toBe(true);
+    const { rawUrl } = JSON.parse(fs.readFileSync(CALLBACK_PATH, "utf-8"));
+    fs.unlinkSync(CALLBACK_PATH);
+    // Windows appends a trailing slash; parseCallback tolerates it.
+    expect(rawUrl.replace(/\/$/, "")).toBe("moodlemcp://token=e2e-check");
+  }, 90_000);
+});

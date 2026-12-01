@@ -3,12 +3,24 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const DEFAULT_STORE_PATH = path.join(os.homedir(), "AppData", "Roaming", "moodle-mcp", "token.dat");
+const isWindows = () => process.platform === "win32";
 
-// Allows pointing to an alternate file (used by tests, so they never touch
-// the user's real saved token).
+// MOODLE_MCP_TOKEN_STORE points to an alternate file (used by tests, so they
+// never touch the user's real saved token).
 export function getStorePath(): string {
-  return process.env.MOODLE_MCP_TOKEN_STORE ?? DEFAULT_STORE_PATH;
+  if (process.env.MOODLE_MCP_TOKEN_STORE) return process.env.MOODLE_MCP_TOKEN_STORE;
+  if (isWindows()) return path.join(os.homedir(), "AppData", "Roaming", "moodle-mcp", "token.dat");
+  const configHome = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config");
+  return path.join(configHome, "moodle-mcp", "token");
+}
+
+// macOS/Linux: a file only this user can read (mode 600 in a 700 folder), the
+// way gh, aws and ssh keep credentials. keytar is archived, and `security
+// add-generic-password -w <token>` would expose the token in the process list.
+function saveOwnerOnly(storePath: string, token: string): void {
+  fs.mkdirSync(path.dirname(storePath), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(storePath, token, { encoding: "utf-8", mode: 0o600 });
+  fs.chmodSync(storePath, 0o600); // mode above only applies when the file is created
 }
 
 // DPAPI (via PowerShell): the token is encrypted with a key tied to the
@@ -38,6 +50,7 @@ const DECRYPT_SCRIPT =
   "[System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)";
 
 export function saveToken(token: string): void {
+  if (!isWindows()) return saveOwnerOnly(getStorePath(), token);
   const encrypted = execFileSync(
     "powershell.exe",
     ["-NoProfile", "-NonInteractive", "-Command", ENCRYPT_SCRIPT],
@@ -59,6 +72,7 @@ export function loadToken(): string | null {
   if (!fs.existsSync(storePath)) return null;
   const encrypted = fs.readFileSync(storePath, "utf-8").trim();
   if (!encrypted) return null;
+  if (!isWindows()) return encrypted;
 
   try {
     const token = execFileSync(

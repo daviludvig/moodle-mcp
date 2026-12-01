@@ -35,3 +35,9 @@ describe("normalizeForSearch", () => {
     expect(normalizeForSearch("Cálculo NUMÉRICO")).toBe("calculo numerico");
   });
 });
+
+describe("htmlToText indentation", () => {
+  it("drops the HTML source indentation around line breaks", () => {
+    expect(htmlToText("<div>\n      Prova 1\n    </div>\n    <div>  Sala 3</div>")).toBe("Prova 1\n\nSala 3");
+  });
+});

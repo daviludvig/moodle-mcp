@@ -11,7 +11,7 @@ interface Forum {
 }
 
 interface Discussion {
-  id: number;
+  discussion: number; // the discussion id ("id" is its first post)
   name: string;
   subject?: string;
   message: string;
@@ -56,7 +56,7 @@ export async function getAnnouncements(courseids: number[], perCourse: number, s
     .map(({ forum, d }) => ({
       courseid: forum.course,
       forum: forum.name,
-      discussionid: d.id,
+      discussionid: d.discussion,
       subject: d.subject ?? d.name,
       author: d.userfullname,
       posted: new Date(d.created * 1000).toISOString(),

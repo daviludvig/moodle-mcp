@@ -18,6 +18,7 @@ type Content = { type: "text"; text: string } | { type: "image"; data: string; m
 const MAX_TEXT_CHARS = 100_000;
 const MAX_FILES_READ_PER_ACTIVITY = 30;
 const MAX_SEARCH_HITS = 50;
+const FORUM_DISCUSSIONS_SEARCHED = 100;
 const TEMP_DIR = path.join(os.tmpdir(), "moodle-mcp");
 
 /** Windows-safe local file name for a Moodle file URL. */
@@ -115,6 +116,61 @@ export function searchCourseContents(
     }
   }
   return hits;
+}
+
+export interface ForumHit {
+  courseid: number;
+  forum: string;
+  forumCmid: number;
+  discussionid: number;
+  subject: string;
+  author?: string;
+  posted: string;
+  excerpt: string;
+}
+
+interface ForumDiscussion {
+  discussion: number;
+  subject: string;
+  message: string;
+  userfullname?: string;
+  created: number;
+}
+
+/** ~200 characters of `text` around the first query word found in it. */
+export function excerptAround(text: string, terms: string[]): string {
+  const normalized = normalizeForSearch(text);
+  const at = Math.max(0, Math.min(...terms.map((t) => normalized.indexOf(t)).filter((i) => i >= 0)));
+  const start = Math.max(0, at - 80);
+  const end = Math.min(text.length, at + 120);
+  return `${start > 0 ? "..." : ""}${text.slice(start, end).replace(/\s+/g, " ").trim()}${end < text.length ? "..." : ""}`;
+}
+
+/** Discussions whose subject plus opening post contain every query word. */
+export function searchDiscussions(
+  forum: { course: number; name: string; cmid: number },
+  discussions: ForumDiscussion[],
+  query: string
+): ForumHit[] {
+  const terms = normalizeForSearch(query).split(/\s+/).filter(Boolean);
+  if (terms.length === 0) return [];
+  return discussions.flatMap((d) => {
+    const text = `${d.subject}\n${htmlToText(d.message)}`;
+    const haystack = normalizeForSearch(text);
+    if (!terms.every((t) => haystack.includes(t))) return [];
+    return [
+      {
+        courseid: forum.course,
+        forum: forum.name,
+        forumCmid: forum.cmid,
+        discussionid: d.discussion,
+        subject: d.subject,
+        author: d.userfullname,
+        posted: new Date(d.created * 1000).toISOString(),
+        excerpt: excerptAround(text, terms),
+      },
+    ];
+  });
 }
 
 /** Appends " (2)", " (3)"... until the path is not taken by an earlier file of this run. */
@@ -242,12 +298,14 @@ export function registerFileTools(server: McpServer): void {
   server.registerTool(
     "moodle_search_materials",
     {
-      title: "Search course materials",
+      title: "Search course materials and forums",
       description:
         "Finds course items (files, pages, assignments, links, any activity) whose section, name, " +
-        "description or file names contain all the given words, ignoring case and accents. Searches " +
-        "this semester's courses unless courseids or all_courses is given. Use it for requests like " +
-        "'find the slides about recursion' or 'week 3 material'.",
+        "description or file names contain all the given words, and forum discussions (announcements " +
+        "included) whose subject or opening post contains them, with an excerpt. Ignores case and " +
+        "accents. Searches this semester's courses unless courseids or all_courses is given. Use it " +
+        "for 'find the slides about recursion', 'week 3 material' or 'where did the teacher talk about X'. " +
+        "It does not look inside file contents: read the likely files with moodle_read_activity for that.",
       inputSchema: {
         query: z.string().min(1).describe("Words to look for, e.g. 'lista 2' or 'grafos slides'"),
         courseids: z.array(z.number()).optional().describe("Restrict to these course IDs"),
@@ -268,12 +326,41 @@ export function registerFileTools(server: McpServer): void {
           return searchCourseContents({ id: c.id, fullname: String(c.fullname ?? c.id) }, sections, query);
         })
       );
-      const hits = results.flat();
-      const text = hits.length
-        ? JSON.stringify(hits.slice(0, MAX_SEARCH_HITS), null, 2) +
-          (hits.length > MAX_SEARCH_HITS ? `\n\n[${hits.length - MAX_SEARCH_HITS} more hits: narrow the query]` : "")
-        : `Nothing matched "${query}" in ${courses.length} course(s). Try fewer or different words, or all_courses: true.`;
-      return { content: [{ type: "text", text }] };
+      const materials = results.flat();
+
+      // shortcut: only each discussion's opening post is searched (replies would cost one call per
+      // discussion); upgrade to mod_forum_get_discussion_posts if replies matter.
+      const forums = courses.length
+        ? await callMoodleFunction<Array<{ id: number; course: number; name: string; cmid: number }>>(
+            "mod_forum_get_forums_by_courses",
+            { courseids: courses.map((c) => c.id) }
+          )
+        : [];
+      const forumResults = await Promise.all(
+        forums.map(async (f) => {
+          const res = await callMoodleFunction<{ discussions: ForumDiscussion[] }>("mod_forum_get_forum_discussions", {
+            forumid: f.id,
+            sortorder: -1,
+            page: 0,
+            perpage: FORUM_DISCUSSIONS_SEARCHED,
+          });
+          return searchDiscussions(f, res.discussions, query);
+        })
+      );
+      const forumPosts = forumResults.flat();
+
+      if (materials.length + forumPosts.length === 0) {
+        const text = `Nothing matched "${query}" in ${courses.length} course(s). Try fewer or different words, or all_courses: true.`;
+        return { content: [{ type: "text", text }] };
+      }
+      const more = (n: number) => (n > MAX_SEARCH_HITS ? `${n - MAX_SEARCH_HITS} more: narrow the query` : undefined);
+      const result = {
+        materials: materials.slice(0, MAX_SEARCH_HITS),
+        moreMaterials: more(materials.length),
+        forumPosts: forumPosts.slice(0, MAX_SEARCH_HITS),
+        moreForumPosts: more(forumPosts.length),
+      };
+      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     }
   );
 

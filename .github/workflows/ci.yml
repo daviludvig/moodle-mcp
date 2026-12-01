@@ -6,9 +6,8 @@ on:
   pull_request:
 
 jobs:
+  # Keep this job's name: branch protection on main requires "build-lint-test".
   build-lint-test:
-    # Runs on Windows because the server relies on the Windows registry,
-    # DPAPI and VBScript, none of which exist on Linux/macOS.
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -21,10 +20,41 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      # The coverage gate runs here because the token store's main path (DPAPI) is Windows-only.
       - run: npm run test:coverage
+        env:
+          MOODLE_MCP_E2E_HANDLER: "1"
 
       - uses: actions/upload-artifact@v7
         with:
           name: coverage-report
           path: coverage/
           retention-days: 14
+
+  # macOS and Linux: same checks, plus a real round trip through the moodlemcp:// URL handler.
+  other-os:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xdg-utils desktop-file-utils
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+        env:
+          MOODLE_MCP_E2E_HANDLER: "1"
+          # Generic xdg-open only consults URL-scheme handlers inside a graphical
+          # session; a real Linux desktop always sets this. macOS ignores it.
+          DISPLAY: ":99"

@@ -98,7 +98,7 @@ function login(): Promise<string> {
 async function fetchToken(): Promise<string> {
   if (isCachedTokenFresh()) return cachedToken as string;
 
-  // Priority: explicit env var override > DPAPI-encrypted vault >
+  // Priority: explicit env var override > saved token (secretStore) >
   // direct username/password login (only works on Moodle sites without SSO/CAS).
   if (process.env.MOODLE_TOKEN) {
     setCachedToken(process.env.MOODLE_TOKEN);

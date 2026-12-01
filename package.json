@@ -31,9 +31,6 @@
   "engines": {
     "node": ">=20"
   },
-  "os": [
-    "win32"
-  ],
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",

@@ -29,17 +29,15 @@ That breaks as soon as an institution puts CAS, SAML or gov.br in front of
 Moodle. This project drives the same "login via browser" handshake the
 official Moodle mobile app uses for SSO sites instead:
 
-1. [`startBrowserLogin`](src/auth/sso.ts) registers a `moodlemcp://` protocol
-   under `HKEY_CURRENT_USER` and opens
+1. [`startBrowserLogin`](src/auth/sso.ts) registers a `moodlemcp://` URL handler
+   for the current user (see below) and opens
    `{MOODLE_URL}/admin/tool/mobile/launch.php?service=...&passport=...&urlscheme=moodlemcp`.
 2. The user logs in normally. Moodle redirects to
    `moodlemcp://token=<base64 of signature:::token:::privateToken>`.
-3. Windows runs [`ssoHandler.ts`](src/auth/ssoHandler.ts) through a small
-   VBScript launcher (so no console window flashes). The handler drops the URL in
+3. The OS runs [`ssoHandler.ts`](src/auth/ssoHandler.ts), which drops the URL in
    a callback file that `startBrowserLogin` is polling for.
 4. `signature` is checked as `md5(siteUrl + passport)`, as the official app
-   does, and the token is encrypted with DPAPI
-   ([`secretStore.ts`](src/auth/secretStore.ts)).
+   does, and the token is saved by [`secretStore.ts`](src/auth/secretStore.ts).
 
 [`client.ts`](src/moodle/client.ts) starts this flow on its own when no token
 is saved, and again when Moodle answers `invalidtoken`. Concurrent tool calls
@@ -49,7 +47,7 @@ share a single login.
 
 ```
 src/
-  auth/          Browser SSO login, DPAPI token store, protocol handler
+  auth/          Browser SSO login, token store, per-OS URL handler
   moodle/        REST client (auth, retry, timeout, file download), param serializer, HTML-to-text
   tools/core/    Account/course-level tools (courses + files, grades, assignments, calendar, ...)
   tools/activities/  One file per Moodle activity type (forums, quizzes, wiki, ...)
@@ -59,12 +57,20 @@ src/
 tests/           Mirrors src/
 ```
 
-## Windows only
+## Platform-specific code
 
-This project relies on the Windows registry, DPAPI, and VBScript to implement
-the browser SSO login (see [`src/auth/`](src/auth)). It will not run on
-macOS/Linux as-is — see [issue #11](https://github.com/daviludvig/moodle-mcp/issues/11)
-if you want to help with cross-platform support.
+Only [`src/auth/`](src/auth) differs per OS:
+
+| | URL handler for `moodlemcp://` | Opens the browser with | Token store |
+|---|---|---|---|
+| Windows | `HKCU\Software\Classes\moodlemcp` + a VBScript launcher (no console flash) | `cmd /c start` | DPAPI-encrypted file |
+| macOS | A tiny AppleScript applet (`osacompile`) with `CFBundleURLTypes`, ad-hoc signed and registered with `lsregister` | `open` | File with permissions 600 |
+| Linux | `~/.local/share/applications/moodlemcp-handler.desktop` + `xdg-mime default` | `xdg-open` | File with permissions 600 |
+
+CI runs on all three. On each one, `tests/auth/sso.test.ts` does a real round
+trip (register the handler, open a `moodlemcp://` URL, check the handler got
+it) when `MOODLE_MCP_E2E_HANDLER=1`. Run it locally the same way after
+`npm run build`; it re-points your `moodlemcp://` handler at your checkout.
 
 ## Before opening a PR
 
