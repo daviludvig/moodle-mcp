@@ -9,13 +9,30 @@ vi.mock("../../src/auth/sso.js", () => ({
 }));
 
 import { saveToken } from "../../src/auth/secretStore.js";
-import { callMoodleFunction, getCurrentUserId, getEnrolledCourses, resetSession } from "../../src/moodle/client.js";
+import {
+  callMoodleFunction,
+  downloadMoodleFile,
+  getCurrentUserId,
+  getEnrolledCourses,
+  isCurrentCourse,
+  resetSession,
+} from "../../src/moodle/client.js";
 
 let storePath: string;
 let fetchMock: ReturnType<typeof vi.fn>;
 
 function jsonResponse(body: unknown): Response {
   return { json: async () => body } as Response;
+}
+
+function fileResponse(body: string, contentType: string, status = 200): Response {
+  return {
+    ok: status < 400,
+    status,
+    headers: new Headers({ "content-type": contentType }),
+    json: async () => JSON.parse(body),
+    arrayBuffer: async () => new TextEncoder().encode(body).buffer,
+  } as Response;
 }
 
 function timeoutError(): Error {
@@ -110,6 +127,25 @@ describe("callMoodleFunction", () => {
     expect(secondCallUrl.searchParams.get("wstoken")).toBe("renewed-token");
   });
 
+  it("opens the browser login on first use when nothing is saved", async () => {
+    startBrowserLoginMock.mockResolvedValue("browser-token");
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+
+    await callMoodleFunction("core_webservice_get_site_info");
+
+    expect(startBrowserLoginMock).toHaveBeenCalledTimes(1);
+    expect((fetchMock.mock.calls[0]?.[0] as URL).searchParams.get("wstoken")).toBe("browser-token");
+  });
+
+  it("shares one browser login between concurrent calls", async () => {
+    startBrowserLoginMock.mockResolvedValue("browser-token");
+    fetchMock.mockResolvedValue(jsonResponse({ ok: true }));
+
+    await Promise.all([callMoodleFunction("a"), callMoodleFunction("b"), callMoodleFunction("c")]);
+
+    expect(startBrowserLoginMock).toHaveBeenCalledTimes(1);
+  });
+
   it("throws on a non-token Moodle error without retrying", async () => {
     process.env.MOODLE_TOKEN = "token";
     fetchMock.mockResolvedValueOnce(jsonResponse({ exception: "x", errorcode: "somethingelse", message: "nope" }));
@@ -124,6 +160,23 @@ describe("callMoodleFunction", () => {
     fetchMock.mockRejectedValueOnce(timeoutError());
 
     await expect(callMoodleFunction("core_webservice_get_site_info")).rejects.toThrow(/did not respond within/);
+    expect(fetchMock).toHaveBeenCalledTimes(1); // timeouts are not retried
+  });
+
+  it("retries a dropped connection, then succeeds", async () => {
+    process.env.MOODLE_TOKEN = "token";
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed")).mockResolvedValueOnce(jsonResponse({ ok: true }));
+
+    expect(await callMoodleFunction("core_webservice_get_site_info")).toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up after repeated dropped connections", async () => {
+    process.env.MOODLE_TOKEN = "token";
+    fetchMock.mockRejectedValue(new TypeError("fetch failed"));
+
+    await expect(callMoodleFunction("core_webservice_get_site_info")).rejects.toThrow(/fetch failed/);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -161,5 +214,92 @@ describe("getEnrolledCourses", () => {
       .mockResolvedValueOnce(jsonResponse([{ fullname: "No id here" }]));
 
     await expect(getEnrolledCourses()).rejects.toThrow();
+  });
+});
+
+describe("downloadMoodleFile", () => {
+  beforeEach(() => {
+    process.env.MOODLE_TOKEN = "token";
+  });
+
+  it("refuses URLs from another site, so the token never leaks", async () => {
+    await expect(downloadMoodleFile("https://evil.example.com/pluginfile.php/1/a.pdf")).rejects.toThrow(/Refusing/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rewrites /pluginfile.php to the webservice endpoint and appends the token", async () => {
+    fetchMock.mockResolvedValueOnce(fileResponse("%PDF", "application/pdf"));
+
+    const file = await downloadMoodleFile("https://moodle.example.edu/pluginfile.php/1/a.pdf");
+
+    const url = fetchMock.mock.calls[0]?.[0] as URL;
+    expect(url.pathname).toBe("/webservice/pluginfile.php/1/a.pdf");
+    expect(url.searchParams.get("token")).toBe("token");
+    expect(file.contentType).toBe("application/pdf");
+    expect(new TextDecoder().decode(file.bytes)).toBe("%PDF");
+  });
+
+  it("keeps URLs that already use the webservice endpoint", async () => {
+    fetchMock.mockResolvedValueOnce(fileResponse("x", "text/plain"));
+
+    await downloadMoodleFile("https://moodle.example.edu/webservice/pluginfile.php/1/a.txt?forcedownload=1");
+
+    expect((fetchMock.mock.calls[0]?.[0] as URL).pathname).toBe("/webservice/pluginfile.php/1/a.txt");
+  });
+
+  it("logs in again and retries when Moodle says the token is invalid", async () => {
+    delete process.env.MOODLE_TOKEN;
+    saveToken("stale-token");
+    startBrowserLoginMock.mockImplementation(async () => {
+      saveToken("renewed-token");
+      return "renewed-token";
+    });
+    fetchMock
+      .mockResolvedValueOnce(fileResponse(JSON.stringify({ exception: "x", errorcode: "invalidtoken", message: "bad" }), "application/json"))
+      .mockResolvedValueOnce(fileResponse("ok", "text/plain"));
+
+    await downloadMoodleFile("https://moodle.example.edu/webservice/pluginfile.php/1/a.txt");
+
+    expect(startBrowserLoginMock).toHaveBeenCalledTimes(1);
+    expect((fetchMock.mock.calls[1]?.[0] as URL).searchParams.get("token")).toBe("renewed-token");
+  });
+
+  it("throws on other Moodle errors and HTTP failures", async () => {
+    fetchMock
+      .mockResolvedValueOnce(fileResponse(JSON.stringify({ exception: "x", errorcode: "nopermission", message: "no" }), "application/json"))
+      .mockResolvedValueOnce(fileResponse("", "text/html", 404));
+
+    await expect(downloadMoodleFile("https://moodle.example.edu/pluginfile.php/1/a")).rejects.toThrow(/nopermission/);
+    await expect(downloadMoodleFile("https://moodle.example.edu/pluginfile.php/1/a")).rejects.toThrow(/HTTP 404/);
+  });
+
+  it("returns a JSON file that is not a Moodle error", async () => {
+    fetchMock.mockResolvedValueOnce(fileResponse(JSON.stringify({ a: 1 }), "application/json"));
+
+    const file = await downloadMoodleFile("https://moodle.example.edu/pluginfile.php/1/a.json");
+
+    expect(new TextDecoder().decode(file.bytes)).toBe('{"a":1}');
+  });
+
+  it("wraps a download timeout into a clear error message", async () => {
+    fetchMock.mockRejectedValueOnce(timeoutError());
+
+    await expect(downloadMoodleFile("https://moodle.example.edu/pluginfile.php/1/a")).rejects.toThrow(/did not send/);
+  });
+});
+
+describe("isCurrentCourse", () => {
+  const now = 1_000_000;
+  it("keeps a course that started and has not ended", () => {
+    expect(isCurrentCourse({ startdate: now - 10, enddate: now + 10 }, now)).toBe(true);
+  });
+  it("without an end date, counts a course as current for ~one semester after it starts", () => {
+    const day = 86400;
+    expect(isCurrentCourse({ startdate: now - 120 * day, enddate: 0 }, now)).toBe(true);
+    expect(isCurrentCourse({ startdate: now - 200 * day, enddate: 0 }, now)).toBe(false);
+  });
+  it("drops ended and future courses", () => {
+    expect(isCurrentCourse({ startdate: now - 100, enddate: now - 1 }, now)).toBe(false);
+    expect(isCurrentCourse({ startdate: now + 100, enddate: now + 200 }, now)).toBe(false);
   });
 });

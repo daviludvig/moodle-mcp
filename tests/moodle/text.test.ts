@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import { htmlToText, normalizeForSearch, safeFileName } from "../../src/moodle/text.js";
+
+describe("htmlToText", () => {
+  it("keeps paragraph and list structure", () => {
+    expect(htmlToText("<p>Prova 1</p><ul><li>Cap. 1</li><li>Cap. 2</li></ul>")).toBe("Prova 1\n\n- Cap. 1\n- Cap. 2");
+  });
+
+  it("drops scripts, styles and tags", () => {
+    expect(htmlToText('<style>p{}</style><script>x()</script><b>Dia <a href="#">10</a></b>')).toBe("Dia 10");
+  });
+
+  it("decodes named and numeric entities", () => {
+    expect(htmlToText("A &amp; B&nbsp;&lt;3 &#233; &#xE7; &unknown;")).toBe("A & B <3 é ç &unknown;");
+  });
+
+  it("turns <br> into line breaks and collapses blank lines", () => {
+    expect(htmlToText("a<br>b<br/><br/><br/><br/>c")).toBe("a\nb\n\nc");
+  });
+});
+
+describe("safeFileName", () => {
+  it("replaces characters Windows forbids", () => {
+    expect(safeFileName('a<b>c:d"e/f\\g|h?i*j')).toBe("a_b_c_d_e_f_g_h_i_j");
+  });
+
+  it("strips trailing dots and spaces, and never returns an empty name", () => {
+    expect(safeFileName("Semana 1. ")).toBe("Semana 1");
+    expect(safeFileName("...")).toBe("file");
+  });
+});
+
+describe("normalizeForSearch", () => {
+  it("ignores case and accents", () => {
+    expect(normalizeForSearch("Cálculo NUMÉRICO")).toBe("calculo numerico");
+  });
+});

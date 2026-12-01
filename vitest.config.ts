@@ -19,6 +19,7 @@ export default defineConfig({
         "src/env.ts": LOGIC_FILE_THRESHOLD,
         "src/moodle/client.ts": LOGIC_FILE_THRESHOLD,
         "src/moodle/params.ts": LOGIC_FILE_THRESHOLD,
+        "src/moodle/text.ts": LOGIC_FILE_THRESHOLD,
         "src/auth/secretStore.ts": LOGIC_FILE_THRESHOLD,
         "src/auth/ssoProtocol.ts": LOGIC_FILE_THRESHOLD,
       },
