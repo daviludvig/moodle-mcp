@@ -184,7 +184,7 @@ Run `moodle_logout`. The next request opens the login again.
 - To undo everything, run `moodle_logout`, then remove the `moodlemcp://` login handler:
   - **Windows:** `reg delete HKCU\Software\Classes\moodlemcp /f`
   - **macOS:** `rm -rf ~/Library/Application\ Support/moodle-mcp`
-  - **Linux:** `rm ~/.local/share/applications/moodlemcp-handler.desktop`
+  - **Linux:** `rm -r ~/.local/share/applications/moodlemcp-handler.desktop ~/.local/share/moodle-mcp`
 
 ## Contributing
 

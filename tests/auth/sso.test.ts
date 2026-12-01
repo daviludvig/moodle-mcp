@@ -1,17 +1,33 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { CALLBACK_PATH, linuxDesktopEntry, macHandlerScript, openInBrowser, registerUrlHandler } from "../../src/auth/sso.js";
+import {
+  CALLBACK_PATH,
+  linuxDesktopEntry,
+  linuxLauncherScript,
+  macHandlerScript,
+  openInBrowser,
+  registerUrlHandler,
+} from "../../src/auth/sso.js";
 
 describe("linuxDesktopEntry", () => {
-  it("registers the scheme and quotes both paths", () => {
-    const entry = linuxDesktopEntry("moodlemcp", "/usr/bin/node", "/home/a b/dist/auth/ssoHandler.js");
-    expect(entry).toContain('Exec="/usr/bin/node" "/home/a b/dist/auth/ssoHandler.js" %u');
+  it("points the scheme at the launcher without quotes (generic xdg-open keeps them literally)", () => {
+    const entry = linuxDesktopEntry("moodlemcp", "/home/ana/.local/share/moodle-mcp/moodlemcp-handler");
+    expect(entry).toContain("Exec=/home/ana/.local/share/moodle-mcp/moodlemcp-handler %u");
     expect(entry).toContain("MimeType=x-scheme-handler/moodlemcp;");
     expect(entry).toContain("NoDisplay=true");
   });
 
-  it("escapes characters the desktop spec reserves inside quotes", () => {
-    expect(linuxDesktopEntry("s", '/we"ird$path', "/h")).toContain('Exec="/we\\"ird\\$path" "/h" %u');
+  it("quotes and escapes the path only when it has to", () => {
+    expect(linuxDesktopEntry("s", "/home/a b/h")).toContain('Exec="/home/a b/h" %u');
+    expect(linuxDesktopEntry("s", '/we"ird$path')).toContain('Exec="/we\\"ird\\$path" %u');
+  });
+});
+
+describe("linuxLauncherScript", () => {
+  it("execs node on the handler with the URL, single-quoting paths for sh", () => {
+    expect(linuxLauncherScript("/usr/bin/node", "/home/a b/it's/ssoHandler.js")).toBe(
+      "#!/bin/sh\nexec '/usr/bin/node' '/home/a b/it'\\''s/ssoHandler.js' \"$1\"\n"
+    );
   });
 });
 

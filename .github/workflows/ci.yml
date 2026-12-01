@@ -55,3 +55,6 @@ jobs:
       - run: npm test
         env:
           MOODLE_MCP_E2E_HANDLER: "1"
+          # Generic xdg-open only consults URL-scheme handlers inside a graphical
+          # session; a real Linux desktop always sets this. macOS ignores it.
+          DISPLAY: ":99"

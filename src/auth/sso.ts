@@ -74,26 +74,42 @@ function registerMac(scheme: string, handlerPath: string): void {
   execFileSync(LSREGISTER, ["-f", appDir]);
 }
 
-/** freedesktop.org entry that hands x-scheme-handler/<scheme> URLs to the Node handler. */
-export function linuxDesktopEntry(scheme: string, nodePath: string, handlerPath: string): string {
-  const quote = (v: string) => `"${v.replace(/["`$\\]/g, "\\$&")}"`;
+/** sh launcher that runs the Node handler with the URL; paths are single-quoted for sh. */
+export function linuxLauncherScript(nodePath: string, handlerPath: string): string {
+  const sq = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
+  return `#!/bin/sh\nexec ${sq(nodePath)} ${sq(handlerPath)} "$1"\n`;
+}
+
+/**
+ * freedesktop.org entry that hands x-scheme-handler/<scheme> URLs to the launcher.
+ * The generic xdg-open takes Exec's first word literally (quotes included), so
+ * the path is only quoted when it has to be.
+ */
+export function linuxDesktopEntry(scheme: string, launcherPath: string): string {
+  const exec = /[\s"`$\\]/.test(launcherPath) ? `"${launcherPath.replace(/["`$\\]/g, "\\$&")}"` : launcherPath;
   return [
     "[Desktop Entry]",
     "Type=Application",
     "Name=Moodle MCP login",
     "NoDisplay=true",
     "Terminal=false",
-    `Exec=${quote(nodePath)} ${quote(handlerPath)} %u`,
+    `Exec=${exec} %u`,
     `MimeType=x-scheme-handler/${scheme};`,
     "",
   ].join("\n");
 }
 
 function registerLinux(scheme: string, handlerPath: string): void {
-  const appsDir = path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share"), "applications");
+  const dataHome = process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share");
+  const launcher = path.join(dataHome, "moodle-mcp", `${scheme}-handler`);
+  fs.mkdirSync(path.dirname(launcher), { recursive: true });
+  fs.writeFileSync(launcher, linuxLauncherScript(process.execPath, handlerPath), { mode: 0o755 });
+  fs.chmodSync(launcher, 0o755);
+
+  const appsDir = path.join(dataHome, "applications");
   const desktopFile = `${scheme}-handler.desktop`;
   fs.mkdirSync(appsDir, { recursive: true });
-  fs.writeFileSync(path.join(appsDir, desktopFile), linuxDesktopEntry(scheme, process.execPath, handlerPath));
+  fs.writeFileSync(path.join(appsDir, desktopFile), linuxDesktopEntry(scheme, launcher));
   execFileSync("xdg-mime", ["default", desktopFile, `x-scheme-handler/${scheme}`]);
   try {
     execFileSync("update-desktop-database", [appsDir]); // refreshes the cache some desktops read; optional
