@@ -3,7 +3,7 @@ import path from "node:path";
 import { projectRoot } from "../env.js";
 import { startBrowserLogin } from "../auth/sso.js";
 
-config({ path: path.join(projectRoot, ".env") });
+config({ path: path.join(projectRoot, ".env"), quiet: true }); // dotenv logs to stdout, which would corrupt the MCP stdio stream
 
 startBrowserLogin()
   .then(() => {

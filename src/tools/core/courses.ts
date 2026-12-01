@@ -1,22 +1,32 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { getMoodleUrl } from "../../env.js";
 import { callMoodleFunction, getEnrolledCourses } from "../../moodle/client.js";
+import { htmlToText } from "../../moodle/text.js";
 
-interface CourseModuleContent {
+export interface CourseModuleContent {
+  type?: string;
   filename?: string;
   fileurl?: string;
   filesize?: number;
+  mimetype?: string;
 }
 
-interface CourseModule {
+export interface CourseModule {
+  id: number;
+  instance?: number;
   name: string;
   modname: string;
+  url?: string;
+  description?: string;
+  dates?: Array<{ label: string; timestamp: number }>;
   contents?: CourseModuleContent[];
 }
 
-interface CourseSection {
+export interface CourseSection {
   id: number;
   name: string;
+  summary?: string;
   modules: CourseModule[];
 }
 
@@ -51,6 +61,17 @@ export function extractModuleFiles(sections: CourseSection[], sectionid?: number
   return files;
 }
 
+interface CourseByField {
+  id: number;
+  fullname: string;
+  shortname: string;
+  categoryname?: string;
+  summary?: string;
+  contacts?: Array<{ id: number; fullname: string }>;
+  startdate?: number;
+  enddate?: number;
+}
+
 export function registerCourseTools(server: McpServer): void {
   server.registerTool(
     "moodle_whoami",
@@ -69,7 +90,9 @@ export function registerCourseTools(server: McpServer): void {
     "moodle_list_courses",
     {
       title: "List the student's courses",
-      description: "Returns the courses the authenticated user is enrolled in.",
+      description:
+        "Returns the courses the authenticated user is enrolled in, including past ones " +
+        "(compare startdate/enddate with today to tell the current semester apart).",
       inputSchema: {},
     },
     async () => {
@@ -79,10 +102,45 @@ export function registerCourseTools(server: McpServer): void {
   );
 
   server.registerTool(
+    "moodle_get_course_info",
+    {
+      title: "Course info and teachers",
+      description:
+        "Returns a course's name, category, summary/syllabus text, start and end dates, and its " +
+        "teachers (course contacts).",
+      inputSchema: {
+        courseid: z.number().describe("Numeric course ID (obtained via moodle_list_courses)"),
+      },
+    },
+    async ({ courseid }) => {
+      const result = await callMoodleFunction<{ courses: CourseByField[] }>("core_course_get_courses_by_field", {
+        field: "id",
+        value: courseid,
+      });
+      const course = result.courses[0];
+      if (!course) throw new Error(`Course ${courseid} not found or not visible to you.`);
+      const info = {
+        id: course.id,
+        fullname: course.fullname,
+        shortname: course.shortname,
+        category: course.categoryname,
+        teachers: (course.contacts ?? []).map((c) => c.fullname),
+        startdate: course.startdate,
+        enddate: course.enddate,
+        url: `${getMoodleUrl()}/course/view.php?id=${course.id}`,
+        summary: htmlToText(course.summary ?? ""),
+      };
+      return { content: [{ type: "text", text: JSON.stringify(info, null, 2) }] };
+    }
+  );
+
+  server.registerTool(
     "moodle_get_course_contents",
     {
       title: "Course content/lessons",
-      description: "Returns the sections, lessons, materials and activities of a specific Moodle course.",
+      description:
+        "Returns the sections, lessons, materials and activities of a specific Moodle course. Each " +
+        "module's id is its cmid: pass it to moodle_read_activity to read that item.",
       inputSchema: {
         courseid: z.number().describe("Numeric course ID (obtained via moodle_list_courses)"),
       },
@@ -99,8 +157,7 @@ export function registerCourseTools(server: McpServer): void {
       title: "Files attached to course modules",
       description:
         "Returns downloadable files (slides, PDFs, resources, folder contents) from a course, with " +
-        "direct URLs. Note: the URLs require Moodle web service authentication to actually download " +
-        "(a bare fetch/browser open without a valid session or token will get a 403). " +
+        "their URLs. To read a file's contents, pass its url to moodle_read_file. " +
         "Optionally scoped to a single section.",
       inputSchema: {
         courseid: z.number().describe("Numeric course ID (obtained via moodle_list_courses)"),

@@ -1,182 +1,184 @@
-# moodle-mcp
+# Moodle MCP
 
-An [MCP](https://modelcontextprotocol.io) server that lets Claude read a student's Moodle grades, assignments, and course content — authenticating through the same browser-based SSO flow the official Moodle mobile app uses, so it works even on institutions that gate Moodle behind CAS/SAML single sign-on.
+**Ask Claude about your Moodle.** Courses, grades, deadlines, PDFs from your teachers, forums, quizzes and more, from any MCP client.
 
 [![CI](https://github.com/daviludvig/moodle-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/daviludvig/moodle-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D20-339933?logo=node.js&logoColor=white)](https://nodejs.org)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)](#requirements)
+[![MCP](https://img.shields.io/badge/MCP-server-8A2BE2)](https://modelcontextprotocol.io)
 
-## Why this exists
-
-Most Moodle integrations assume you can just POST a username and password to `login/token.php` and get a web service token back. That breaks the moment an institution puts CAS, SAML, or gov.br in front of Moodle — which is common at public universities. Rather than asking an admin for a manually-issued token, this server drives the exact same **"login via browser"** handshake the official Moodle mobile app uses for SSO sites (`admin/tool/mobile/launch.php`), so any student can authenticate with zero admin involvement.
-
-## Features
-
-- **Works with CAS/SAML-protected Moodle sites** — no admin token needed.
-- **No plaintext secrets on disk.** The access token is encrypted with Windows DPAPI (the same mechanism behind saved Wi-Fi passwords) and is only decryptable by your Windows account, on this machine.
-- **Self-healing auth.** If the token expires mid-conversation, the affected tool call automatically reopens the browser, waits for you to log in, and retries.
-- **Small, typed, tested surface.** No framework, no unnecessary abstractions — MCP tools mapped directly to Moodle web service calls, grouped by domain under [`src/tools/`](src/tools).
-
-## How it works
-
-Moodle's official mobile app supports SSO-protected sites through a documented but rarely-implemented flow:
-
-1. The app opens `{moodleUrl}/admin/tool/mobile/launch.php?service=...&passport=...&urlscheme=...` in the system browser.
-2. The user authenticates normally in the browser (CAS, SAML, gov.br — whatever the institution uses).
-3. Moodle mints a web service token, base64-encodes `signature:::token:::privateToken`, and redirects the browser to `{urlscheme}://token=<payload>`.
-4. The OS hands that custom-scheme URL off to whichever app registered it.
-
-This project implements the app's half of that handshake for a desktop MCP server instead of a mobile app:
-
-- [`startBrowserLogin`](src/auth/sso.ts) registers a custom `moodlemcp://` protocol under `HKEY_CURRENT_USER` in the Windows registry (scoped to your account only, trivially reversible), opens the login URL, and polls for the callback.
-- The protocol handler runs through a small VBScript wrapper ([`sso.ts`](src/auth/sso.ts) generates it at runtime) so the callback doesn't flash a console window.
-- `signature` is validated as `md5(siteUrl + passport)` — exactly how the official app validates it — before the token is trusted.
-- The resulting token is encrypted via DPAPI ([`secretStore.ts`](src/auth/secretStore.ts)) and never touches `.env` or any plaintext file.
-
-See [`src/auth/sso.ts`](src/auth/sso.ts) for the full implementation and [`tests/auth/sso.test.ts`](tests/auth/sso.test.ts) for the protocol-level tests.
-
-## Project structure
-
+```text
+You:    What do I have due this week, and summarize the PDF from today's Calculus class.
+Claude: (logs you in through the browser if needed, checks your deadlines, reads the PDF) ...
 ```
-src/
-  auth/          SSO login flow, DPAPI-backed token store, protocol handler
-    sso.ts
-    secretStore.ts
-    ssoHandler.ts
-  moodle/
-    client.ts    Moodle web service REST client (auth, retry, timeout, TTL)
-    params.ts    Nested array/object -> Moodle bracket-notation param serializer
-  tools/         One file per Moodle feature area (41 tools); each exports registerXTools(server)
-    core/        Account/course-level tools (auth, courses, grades, assignments,
-                 calendar, completion, badges, groups, dashboard, messages, notifications)
-    activities/  One file per Moodle activity module type (forums, quizzes,
-                 choice, feedback, glossary, wiki, lesson, scorm, workshop, bigbluebutton)
-  cli/
-    login.ts     npm run login entry point
-  env.ts         Shared config/env resolution
-  index.ts       Wires the MCP server together and registers all tool modules
-tests/           Mirrors src/, one test file per tested module
+
+- **No tokens, no passwords.** You log in on your university's normal Moodle page in your browser. That works with SSO too (CAS, SAML, gov.br).
+- **Login happens on its own.** On first use, or when your session expires, a browser window opens. You sign in, and Claude carries on with your request.
+- **Reads your course files.** Claude gets the text of PDFs page by page, reads text files, and sees images.
+- **Read-only.** It never submits, posts or sends anything on your behalf.
+
+## Quick start
+
+**1. Install** (needs [Node.js](https://nodejs.org) 20 or newer):
+
+```bash
+npm install -g github:daviludvig/moodle-mcp
 ```
+
+**2. Add it to Claude Code.** Replace the URL with your Moodle's address, the one you open in the browser:
+
+```bash
+claude mcp add moodle -s user -e MOODLE_URL=https://moodle.your-university.edu -- cmd /c moodle-mcp
+```
+
+**3. Ask something**, for example *"What are my pending assignments?"* A browser window opens the first time. Log in, and you're done.
+
+<details>
+<summary><b>Claude Desktop</b></summary>
+
+Open **Settings → Developer → Edit Config** and add:
+
+```json
+{
+  "mcpServers": {
+    "moodle": {
+      "command": "cmd",
+      "args": ["/c", "moodle-mcp"],
+      "env": { "MOODLE_URL": "https://moodle.your-university.edu" }
+    }
+  }
+}
+```
+
+Restart Claude Desktop.
+</details>
+
+<details>
+<summary><b>VS Code (GitHub Copilot)</b></summary>
+
+Add to `.vscode/mcp.json` (or run **MCP: Open User Configuration**):
+
+```json
+{
+  "servers": {
+    "moodle": {
+      "command": "cmd",
+      "args": ["/c", "moodle-mcp"],
+      "env": { "MOODLE_URL": "https://moodle.your-university.edu" }
+    }
+  }
+}
+```
+</details>
+
+<details>
+<summary><b>Cursor</b></summary>
+
+Add to `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "moodle": {
+      "command": "cmd",
+      "args": ["/c", "moodle-mcp"],
+      "env": { "MOODLE_URL": "https://moodle.your-university.edu" }
+    }
+  }
+}
+```
+</details>
+
+<details>
+<summary><b>Any other MCP client</b></summary>
+
+Run `moodle-mcp` over stdio, with the `MOODLE_URL` environment variable set to your Moodle address. On Windows, wrap it as `cmd /c moodle-mcp`.
+</details>
+
+**Update:** run the install command again. **Uninstall:** `npm uninstall -g moodle-mcp`.
+
+## Things to ask
+
+- *"What do I have to do this week?"*
+- *"Find the slides about recursion in Data Structures and explain them to me."*
+- *"Read the statement of the Physics lab assignment and make me a checklist."*
+- *"What did the teachers announce in the last few days?"*
+- *"How is the final grade computed in Calculus, and what do I need on the last exam to pass?"*
+- *"Download every file from Operating Systems to my computer."*
+
+## Guided workflows
+
+Ready-made recipes for the most common requests. Each one tells Claude which tools to chain, so it collects the right context before answering. In Claude Code, type `/` and pick `mcp__moodle__<name>`. Other clients list them as prompts or slash commands.
+
+| Workflow | What you get |
+|---|---|
+| `weekly_plan` | Everything due soon across your courses, read and estimated, turned into a day-by-day plan |
+| `whats_new` | Announcements, new or changed material, released grades and unread messages, grouped by course |
+| `course_briefing` | Teachers, syllabus, how grading works, what was covered, and what's next in one course |
+| `study_guide` | Summary, key concepts and practice questions built from the course material on a topic |
+| `assignment_help` | Statement, attachments, deadline and feedback for an assignment, plus a plan (it never submits for you) |
+| `grade_check` | Current grades, what's missing, and the minimum score you need to pass |
+
+## What it can do
+
+| Area | Tools |
+|---|---|
+| **Start here** | `moodle_get_overview`: this semester's courses, pending work, deadlines, recent announcements and unread counts, in one call |
+| **Read material** | `moodle_search_materials` (search all courses, ignoring accents), `moodle_read_activity` (any item: Page, Book, Label, File, Folder, URL, Assignment), `moodle_read_file` (PDF text by page, text, images), `moodle_download_course_files` |
+| **Courses** | `moodle_list_courses`, `moodle_get_course_info` (teachers and syllabus), `moodle_get_course_contents`, `moodle_get_module_files`, `moodle_get_course_updates` (what changed recently) |
+| **Deadlines and assignments** | `moodle_get_pending_submissions`, `moodle_get_assignments`, `moodle_get_submission_status` (grade and teacher feedback), `moodle_get_calendar_events`, `moodle_get_course_timeline`, `moodle_get_recent_items` |
+| **Grades and progress** | `moodle_get_grades`, `moodle_get_course_completion`, `moodle_get_activities_completion`, `moodle_get_badges` |
+| **Communication** | `moodle_get_announcements`, `moodle_get_forums`, `moodle_get_forum_discussions`, `moodle_get_forum_posts`, `moodle_get_messages`, `moodle_get_conversation_messages`, `moodle_get_notifications`, `moodle_get_course_groups` |
+| **Quizzes** | `moodle_get_quizzes`, `moodle_get_quiz_attempts`, `moodle_get_quiz_attempt_review` |
+| **Other activities** | Glossary, Choice, Feedback, Wiki, Lesson, SCORM, Workshop, BigBlueButton (sessions and recordings) |
+| **Account** | `moodle_whoami`, `moodle_login` (force a new login), `moodle_logout` |
+
+Tools that take no course cover this semester's courses. If your Moodle doesn't set course end dates, a course counts as current for about six months after it starts. Word and PowerPoint files are saved to your temp folder, and the tool returns the file path so your client can open them.
 
 ## Requirements
 
-This is a **Windows-only** tool — it relies on the Windows registry, DPAPI, and VBScript to implement the login flow described above. It will not run on macOS/Linux as-is.
+- **Windows 10 or 11.** The browser login relies on Windows features (see [Security](#security)). macOS and Linux support is tracked in [#11](https://github.com/daviludvig/moodle-mcp/issues/11).
+- **Node.js 20+.**
+- A Moodle site that has the **mobile app** enabled. Almost every site does: if the official Moodle app works for you, this works too.
 
-- Windows 10/11
-- Node.js ≥ 20
+## Troubleshooting
 
-## Installation
+<details>
+<summary><b>The browser didn't open / login timed out</b></summary>
 
-```bash
-git clone https://github.com/daviludvig/moodle-mcp.git
-cd moodle-mcp
-npm install
-npm run build
-```
+You have 3 minutes to log in. Ask again, or run the `moodle_login` tool. If your browser asks whether to open "Moodle MCP", allow it: that step hands the login back to the server.
+</details>
 
-## Configuration
+<details>
+<summary><b>"Environment variable MOODLE_URL is not set"</b></summary>
 
-Create a `.env` file (see [`.env.example`](.env.example)):
+The `-e MOODLE_URL=...` part (or the `env` block in the JSON config) is missing. Use only the base address of your Moodle, without `/login` or `/my`.
+</details>
 
-```
-MOODLE_URL=https://your-institution.moodle.com
-MOODLE_SERVICE=moodle_mobile_app
-```
+<details>
+<summary><b>A tool says the function isn't available</b></summary>
 
-That's it — no credentials go in this file. `MOODLE_SERVICE` defaults to `moodle_mobile_app`, which is already enabled on virtually every Moodle instance (it's what the official app relies on).
+Each Moodle site decides which features it exposes to apps. Some sites turn off a few of them (course completion, for example), and nothing can be done about that from this side.
+</details>
 
-## Authenticating
+<details>
+<summary><b>Log in with a different account</b></summary>
 
-```bash
-npm run login
-```
+Run `moodle_logout`. The next request opens the login again.
+</details>
 
-This opens your default browser at the Moodle login page. Once you sign in, the token is captured automatically and encrypted to `%APPDATA%\moodle-mcp\token.dat`. If your institution doesn't support SSO, `MOODLE_USERNAME`/`MOODLE_PASSWORD` in `.env` are used as a fallback for direct `login/token.php` authentication instead.
+## Security
 
-## Available tools
-
-| Tool | Description |
-|---|---|
-| `moodle_whoami` | Confirms authentication and returns basic info about the logged-in user |
-| `moodle_list_courses` | Lists the courses the user is enrolled in |
-| `moodle_get_course_contents` | Sections, lessons and materials for a course (`courseid`) |
-| `moodle_get_module_files` | Downloadable files (slides, PDFs, folders) from a course, with direct URLs |
-| `moodle_get_grades` | Overall grade summary (no `courseid`) or a per-course breakdown |
-| `moodle_get_assignments` | Assignments and due dates, for one or all enrolled courses |
-| `moodle_get_pending_submissions` | Only the assignments not yet submitted, filtered and sorted by urgency |
-| `moodle_get_calendar_events` | Upcoming exams/deadlines/events, sorted by time |
-| `moodle_get_course_completion` | Overall course completion % (some institutions disable this report for students) |
-| `moodle_get_activities_completion` | Per-activity completion status within a course |
-| `moodle_get_forums` | Lists the discussion forums in a course |
-| `moodle_get_forum_discussions` | Discussion topics within a forum |
-| `moodle_get_forum_posts` | Posts/replies within a discussion |
-| `moodle_get_quizzes` | Lists a course's quizzes, due dates and attempts allowed |
-| `moodle_get_quiz_attempts` | The student's previous attempts on a quiz |
-| `moodle_get_quiz_attempt_review` | Per-question answers and feedback for a specific attempt |
-| `moodle_get_messages` | Lists private message conversations (read-only — sending is intentionally not implemented) |
-| `moodle_get_notifications` | Unread system notifications (grades released, new forum posts, etc.) |
-| `moodle_get_badges` | Badges the student has earned |
-| `moodle_get_course_groups` | The student's group membership in a course |
-| `moodle_get_course_timeline` | Enrolled courses classified past/in-progress/future, like the Moodle dashboard |
-| `moodle_get_recent_items` | Recently viewed activities/resources across all courses |
-| `moodle_get_glossaries` / `moodle_search_glossary` | Course glossaries and term search within one |
-| `moodle_get_choices` / `moodle_get_choice_results` | Choice (poll) activities and their results |
-| `moodle_get_feedbacks` / `moodle_get_feedback_analysis` | Feedback (survey) activities and aggregate analysis |
-| `moodle_get_wikis` / `moodle_get_wiki_pages` / `moodle_get_wiki_page_content` | Wiki activities and page content |
-| `moodle_get_lessons` / `moodle_get_lesson_grade` | Lesson activities and the student's grade |
-| `moodle_get_scorm_packages` / `moodle_get_scorm_progress` | SCORM packages and attempt/progress data |
-| `moodle_get_workshops` / `moodle_get_workshop_status` | Workshop (peer assessment) activities and status |
-| `moodle_get_bbb_sessions` / `moodle_get_bbb_recordings` | BigBlueButton sessions and recordings |
-| `moodle_login` | Forces a browser re-login (the other tools trigger this automatically on token expiry) |
-| `moodle_logout` | Deletes the saved token and clears the current session |
-
-Most tools default to "all enrolled courses" when `courseids` is omitted. A
-handful of activity-type tools (Lesson, Choice, Feedback, Wiki, SCORM,
-Workshop, BigBlueButton) were verified against the enabled-functions list but
-not against a real instance of that activity — none of this project's own
-test courses happen to use them. Their list-by-course calls are confirmed
-working; the per-instance detail calls follow Moodle's documented parameter
-conventions but carry a `// Not verified live` comment in the source until
-someone can confirm them against a course that actually has one.
-
-## Connecting to Claude Code
-
-```bash
-claude mcp add moodle -s user -- node "C:\path\to\moodle-mcp\dist\index.js"
-```
-
-No credentials are needed in the command — everything is resolved from `.env` and the encrypted token store at runtime.
-
-## Testing
-
-```bash
-npm run lint            # ESLint
-npm run build           # tsc
-npm run test:coverage   # Vitest + coverage gate
-```
-
-CI runs the same three steps on `windows-latest` on every push and pull request (see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)) — a Linux/macOS runner can't exercise the registry/DPAPI paths this project depends on.
-
-**Coverage is gated at 80% (statements/branches/functions/lines), but only on the actual logic layer** — `env.ts`, `moodle/client.ts`, `moodle/params.ts`, `auth/secretStore.ts`, `auth/ssoProtocol.ts` (see `vitest.config.ts`). The ~30 files under `src/tools/` are thin wrappers that call `callMoodleFunction` and forward Moodle's JSON response; they're measured and reported but not gated, because mocking the Moodle API just to hit a number there has near-zero signal — this project verifies those against a real Moodle account instead (see [CONTRIBUTING.md](CONTRIBUTING.md)).
-
-To manually verify the full loop end to end, use the [MCP Inspector](https://github.com/modelcontextprotocol/inspector):
-
-```bash
-npx @modelcontextprotocol/inspector node dist/index.js
-```
-
-## Security notes
-
-- The Moodle access token is encrypted with DPAPI and stored outside the repository, at `%APPDATA%\moodle-mcp\token.dat`. It is not readable by another Windows account or on another machine.
-- The custom protocol handler (`HKEY_CURRENT_USER\Software\Classes\moodlemcp`) is scoped to your user account and can be removed at any time with `reg delete HKCU\Software\Classes\moodlemcp /f`.
-- The login callback's signature is verified before any token is trusted (see [How it works](#how-it-works)) — a spoofed callback URL is rejected.
-- `.env` and the DPAPI-encrypted token file are both git-ignored; no secret should ever reach a commit.
+- Your password never passes through this tool. You type it on your Moodle's own page.
+- The session token is encrypted with Windows DPAPI and saved at `%APPDATA%\moodle-mcp\token.dat`. Only your Windows account on this machine can read it.
+- Each login callback is signature-checked, so a forged login link is rejected.
+- Files are only downloaded from your own Moodle site. The token is never sent anywhere else.
+- To undo everything: run `moodle_logout`, then `reg delete HKCU\Software\Classes\moodlemcp /f`.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the testing checklist, and how to add a new tool.
+Bug reports and pull requests are welcome. To build from source, run the tests or add a tool, see [CONTRIBUTING.md](CONTRIBUTING.md). It also explains how the browser login works.
 
 ## License
 

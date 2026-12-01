@@ -25,10 +25,47 @@ export function isPendingSubmission(status: string, duedate: number, now: number
   return (status === "new" || status === "draft") && (duedate === 0 || duedate > now);
 }
 
+export interface PendingSubmission {
+  courseid: number;
+  assignmentid: number;
+  name: string;
+  duedate: number;
+  status: string;
+}
+
 async function resolveCourseIds(courseids?: number[]): Promise<number[]> {
   if (courseids && courseids.length > 0) return courseids;
   const courses = await getEnrolledCourses();
   return courses.map((c) => c.id);
+}
+
+/** Assignments not submitted yet whose due date (if any) is still ahead. */
+export async function getPendingSubmissions(ids: number[]): Promise<PendingSubmission[]> {
+  const userid = await getCurrentUserId();
+  const now = Math.floor(Date.now() / 1000);
+
+  const result = await callMoodleFunction<AssignmentsByCourse>("mod_assign_get_assignments", {
+    courseids: ids,
+  });
+
+  const checks = result.courses.flatMap((course) =>
+    course.assignments.map(async (assignment) => {
+      const status = await callMoodleFunction<SubmissionStatus>("mod_assign_get_submission_status", {
+        assignid: assignment.id,
+        userid,
+      });
+      const submissionStatus = status.lastattempt?.submission?.status ?? "new";
+      if (!isPendingSubmission(submissionStatus, assignment.duedate, now)) return null;
+      return {
+        courseid: course.id,
+        assignmentid: assignment.id,
+        name: assignment.name,
+        duedate: assignment.duedate,
+        status: submissionStatus,
+      };
+    })
+  );
+  return (await Promise.all(checks)).filter((entry) => entry !== null);
 }
 
 export function registerAssignmentTools(server: McpServer): void {
@@ -69,34 +106,25 @@ export function registerAssignmentTools(server: McpServer): void {
       },
     },
     async ({ courseids }) => {
-      const ids = await resolveCourseIds(courseids);
-      const userid = await getCurrentUserId();
-      const now = Math.floor(Date.now() / 1000);
-
-      const result = await callMoodleFunction<AssignmentsByCourse>("mod_assign_get_assignments", {
-        courseids: ids,
-      });
-
-      const checks = result.courses.flatMap((course) =>
-        course.assignments.map(async (assignment) => {
-          const status = await callMoodleFunction<SubmissionStatus>("mod_assign_get_submission_status", {
-            assignid: assignment.id,
-            userid,
-          });
-          const submissionStatus = status.lastattempt?.submission?.status ?? "new";
-          if (!isPendingSubmission(submissionStatus, assignment.duedate, now)) return null;
-          return {
-            courseid: course.id,
-            assignmentid: assignment.id,
-            name: assignment.name,
-            duedate: assignment.duedate,
-            status: submissionStatus,
-          };
-        })
-      );
-
-      const pending = (await Promise.all(checks)).filter((entry) => entry !== null);
+      const pending = await getPendingSubmissions(await resolveCourseIds(courseids));
       return { content: [{ type: "text", text: JSON.stringify(pending, null, 2) }] };
+    }
+  );
+
+  server.registerTool(
+    "moodle_get_submission_status",
+    {
+      title: "Submission status, grade and feedback",
+      description:
+        "For one assignment: whether you submitted, the submitted files/text, grading status, " +
+        "the grade and the teacher's feedback comments. Get assignment ids from moodle_get_assignments.",
+      inputSchema: {
+        assignid: z.number().describe("Assignment id (not the cmid)"),
+      },
+    },
+    async ({ assignid }) => {
+      const status = await callMoodleFunction("mod_assign_get_submission_status", { assignid });
+      return { content: [{ type: "text", text: JSON.stringify(status, null, 2) }] };
     }
   );
 }
