@@ -2,7 +2,8 @@ name: Release
 
 # Every merge into main publishes an alpha: v<package.json version>-alpha.N (a GitHub pre-release).
 # "Run workflow" on this workflow (Actions tab, or `gh workflow run release.yml`) publishes the
-# current main as the stable v<version> and moves the `stable` tag, which the README installs.
+# current main as the stable v<version>. Each one has the compiled package attached as moodle-mcp.tgz;
+# the README installs the latest stable one.
 on:
   push:
     branches: [main]
@@ -25,6 +26,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+
       - name: Publish the version
         id: publish
         env:
@@ -42,14 +48,16 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             last=$(git tag -l "v$version-alpha.*" | sed 's/.*-alpha\.//' | sort -n | tail -1)
             tag="v$version-alpha.$(( ${last:-0} + 1 ))"
-            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --generate-notes
+            kind=--prerelease
           else
             tag="v$version"
-            # Fails if this version is already stable: bump the version on develop first.
-            gh release create "$tag" --target "$GITHUB_SHA" --latest --generate-notes
-            git tag -f stable "$GITHUB_SHA"
-            git push -f origin stable
+            kind=--latest
           fi
+          npm version "${tag#v}" --no-git-tag-version --allow-same-version
+          mv "$(npm pack --silent | tail -1)" moodle-mcp.tgz
+          node e2e/global-install.mjs moodle-mcp.tgz
+          # Fails if this version is already stable: bump the version on develop first.
+          gh release create "$tag" moodle-mcp.tgz --target "$GITHUB_SHA" "$kind" --generate-notes
           echo "Published $tag" >> "$GITHUB_STEP_SUMMARY"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 

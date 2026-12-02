@@ -151,10 +151,12 @@ feature/x ──PR──▶ develop ──▶ release/x.y.z ──PR──▶ ma
    If the release needs a fix, fix it on `develop` and merge `develop` into the
    release branch.
 3. Each merge into `main` publishes an alpha (`v<version>-alpha.N`, a GitHub
-   pre-release). Users get it with `#main`.
+   pre-release), with the compiled package attached as `moodle-mcp.tgz`.
 4. When an alpha is good, publish it as stable: **Actions → Release → Run workflow**
-   (or `gh workflow run release.yml`). This creates `v<version>`, marks it as
-   the latest release and moves the `stable` tag, which the README installs.
+   (or `gh workflow run release.yml`). This creates `v<version>` with its
+   package and marks it as the latest release, which is what the README installs.
+   (`npm install -g github:...` doesn't work: npm doesn't install the compiler for a
+   global install from git.)
 
 `main` and `develop` are protected, for admins too: changes go through PRs whose checks
 pass. The `branch-flow` check refuses a PR to `develop` that isn't from `feature/*` or
