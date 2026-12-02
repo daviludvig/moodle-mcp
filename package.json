@@ -1,6 +1,6 @@
 {
   "name": "moodle-mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Use your Moodle from Claude: courses, grades, deadlines, PDFs and activities. Log in through your browser (works with SSO/CAS), no tokens to copy.",
   "keywords": [
     "moodle",

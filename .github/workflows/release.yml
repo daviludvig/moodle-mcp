@@ -1,0 +1,41 @@
+name: Release
+
+# Every merge into main publishes an alpha: v<package.json version>-alpha.N (a GitHub pre-release).
+# "Run workflow" on this workflow (Actions tab, or `gh workflow run release.yml`) publishes the
+# current main as the stable v<version> and moves the `stable` tag, which the README installs.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Publish the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            last=$(git tag -l "v$version-alpha.*" | sed 's/.*-alpha\.//' | sort -n | tail -1)
+            tag="v$version-alpha.$(( ${last:-0} + 1 ))"
+            gh release create "$tag" --target "$GITHUB_SHA" --prerelease --generate-notes
+          else
+            tag="v$version"
+            # Fails if this version is already stable: bump the version on develop first.
+            gh release create "$tag" --target "$GITHUB_SHA" --latest --generate-notes
+            git tag -f stable "$GITHUB_SHA"
+            git push -f origin stable
+          fi
+          echo "Published $tag" >> "$GITHUB_STEP_SUMMARY"

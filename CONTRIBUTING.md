@@ -113,10 +113,31 @@ Coverage is gated at 80% only on the logic layer (`env.ts`, `moodle/client.ts`,
 `vitest.config.ts`). The tool files are thin wrappers over Moodle's JSON and are
 verified against a real Moodle account instead.
 
-All three run in CI on every push/PR (`windows-latest`, since the OS-specific
-code above can't be exercised on a Linux runner). `main` is protected: the
-`build-lint-test` check must pass before a PR can merge, and force-pushes/
-deletions are blocked.
+CI runs them, plus the login tests on all three OS, on every PR.
+
+## Branches and versions
+
+```
+feature/x ──PR──▶ develop ──▶ release/x.y.z ──PR──▶ main ──▶ v x.y.z-alpha.N ──(you decide)──▶ v x.y.z (stable)
+```
+
+1. Branch off `develop` (`feature/<name>`, or `fix/<name>`) and open the PR against
+   `develop`, the default branch. Squash-merge it once CI passes.
+2. To ship what's on `develop`, set the next version on `develop` first (a small PR
+   running `npm version minor --no-git-tag-version`, or `patch`), then create
+   `release/<version>` from `develop` and open a PR to `main`. Merge it with
+   **Create a merge commit**, not squash, so `main` and `develop` keep a shared history.
+   If the release needs a fix, fix it on `develop` and merge `develop` into the
+   release branch.
+3. Each merge into `main` publishes an alpha (`v<version>-alpha.N`, a GitHub
+   pre-release). Users get it with `#main`.
+4. When an alpha is good, publish it as stable: **Actions → Release → Run workflow**
+   (or `gh workflow run release.yml`). This creates `v<version>`, marks it as
+   the latest release and moves the `stable` tag, which the README installs.
+
+`main` and `develop` are protected: changes go through PRs whose checks pass. Only
+`release/*` branches can merge into `main` (the `release-pr` check), with a version
+that isn't stable yet.
 
 ## Adding a new Moodle tool
 
