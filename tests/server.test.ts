@@ -10,6 +10,7 @@ const NOT_READ_ONLY = [
   "moodle_login",
   "moodle_logout",
   "moodle_mark_attendance",
+  "moodle_read_google_file",
   "moodle_save_submission_draft",
 ];
 
