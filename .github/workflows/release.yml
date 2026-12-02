@@ -31,8 +31,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Branch protection already refuses anything else; if it is ever lifted, still publish nothing.
-          from=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
-            -q '.[] | select(.merged_at and .base.ref == "main") | .head.ref')
+          # (Not commits/SHA/pulls: that index can take many minutes to learn about a merge.)
+          from=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=50" \
+            -q '.[] | select(.merged_at and .merge_commit_sha == env.GITHUB_SHA) | .head.ref')
           case "$from" in
             release/?*) ;;
             *) echo "::error::This commit didn't come from a merged release/* PR: no version published."; exit 1 ;;
