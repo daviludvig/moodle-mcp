@@ -1,22 +1,27 @@
 version: 2
+# Few branches: one PR for the small updates, one for security fixes, and at most one major at a time.
 updates:
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 2
     groups:
       npm-minor-patch:
         update-types:
           - "minor"
           - "patch"
-    # Major version bumps stay ungrouped/individual — they're the ones that
-    # actually need a human to look at before merging.
+      npm-security:
+        applies-to: "security-updates"
+        patterns:
+          - "*"
+    # Major version bumps stay on their own: they're the ones that need a human to look at before merging.
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 1
     groups:
       github-actions:
         patterns:
