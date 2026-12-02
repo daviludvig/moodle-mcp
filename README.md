@@ -15,8 +15,10 @@ You need [Node.js](https://nodejs.org) 20 or newer.
 **1.** Install:
 
 ```bash
-npm install -g github:daviludvig/moodle-mcp
+npm install -g github:daviludvig/moodle-mcp#stable
 ```
+
+This is the stable version. To try new features first, install the alpha with `#main` instead of `#stable` ([versions](https://github.com/daviludvig/moodle-mcp/releases)).
 
 **2.** Add it to Claude Code, with your Moodle's address (the one you open in the browser):
 
