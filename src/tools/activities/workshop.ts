@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { callMoodleFunction, getCurrentUserId, getEnrolledCourses } from "../../moodle/client.js";
+import { callMoodleFunction, getCurrentUserId, resolveCourseIds } from "../../moodle/client.js";
+import { json, LIST_TEXT, READ_ONLY } from "../result.js";
 
 export function registerWorkshopTools(server: McpServer): void {
   server.registerTool(
@@ -8,21 +9,18 @@ export function registerWorkshopTools(server: McpServer): void {
     {
       title: "List Workshop activities",
       description: "Returns Workshop (peer assessment) activities in the given courses, with their current phase.",
+      annotations: READ_ONLY,
       inputSchema: {
         courseids: z
           .array(z.number())
           .optional()
-          .describe("List of course IDs. Omit for all enrolled courses."),
+          .describe("List of course IDs. Omit for this semester's courses."),
       },
     },
     async ({ courseids }) => {
-      let ids = courseids;
-      if (!ids || ids.length === 0) {
-        const courses = await getEnrolledCourses();
-        ids = courses.map((c) => c.id);
-      }
+      const ids = await resolveCourseIds(courseids);
       const result = await callMoodleFunction("mod_workshop_get_workshops_by_courses", { courseids: ids });
-      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+      return json(result, LIST_TEXT);
     }
   );
 
@@ -33,6 +31,7 @@ export function registerWorkshopTools(server: McpServer): void {
       description:
         "Returns the student's phase/task overview for a Workshop — their own submission, and " +
         "assessments they've given or received (obtained via moodle_get_workshops).",
+      annotations: READ_ONLY,
       inputSchema: {
         workshopid: z.number().describe("Workshop activity ID"),
       },
@@ -40,7 +39,7 @@ export function registerWorkshopTools(server: McpServer): void {
     async ({ workshopid }) => {
       const userid = await getCurrentUserId();
       const result = await callMoodleFunction("mod_workshop_get_user_plan", { workshopid, userid });
-      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+      return json(result);
     }
   );
 }

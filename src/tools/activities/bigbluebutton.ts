@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { callMoodleFunction, getEnrolledCourses } from "../../moodle/client.js";
+import { callMoodleFunction, resolveCourseIds } from "../../moodle/client.js";
+import { json, LIST_TEXT, READ_ONLY } from "../result.js";
 
 export function registerBigBlueButtonTools(server: McpServer): void {
   server.registerTool(
@@ -8,23 +9,20 @@ export function registerBigBlueButtonTools(server: McpServer): void {
     {
       title: "List BigBlueButton sessions",
       description: "Returns BigBlueButton (video conferencing) activities in the given courses, with join info.",
+      annotations: READ_ONLY,
       inputSchema: {
         courseids: z
           .array(z.number())
           .optional()
-          .describe("List of course IDs. Omit for all enrolled courses."),
+          .describe("List of course IDs. Omit for this semester's courses."),
       },
     },
     async ({ courseids }) => {
-      let ids = courseids;
-      if (!ids || ids.length === 0) {
-        const courses = await getEnrolledCourses();
-        ids = courses.map((c) => c.id);
-      }
+      const ids = await resolveCourseIds(courseids);
       const result = await callMoodleFunction("mod_bigbluebuttonbn_get_bigbluebuttonbns_by_courses", {
         courseids: ids,
       });
-      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+      return json(result, LIST_TEXT);
     }
   );
 
@@ -33,13 +31,14 @@ export function registerBigBlueButtonTools(server: McpServer): void {
     {
       title: "BigBlueButton recordings",
       description: "Returns available recordings for a BigBlueButton session (obtained via moodle_get_bbb_sessions).",
+      annotations: READ_ONLY,
       inputSchema: {
         bbbid: z.number().describe("BigBlueButton activity ID"),
       },
     },
     async ({ bbbid }) => {
       const result = await callMoodleFunction("mod_bigbluebuttonbn_get_recordings", { bigbluebuttonbnid: bbbid });
-      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+      return json(result);
     }
   );
 }

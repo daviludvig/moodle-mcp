@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { callMoodleFunction, getCurrentUserId } from "../../moodle/client.js";
+import { json, READ_ONLY } from "../result.js";
 
 export function registerGradeTools(server: McpServer): void {
   server.registerTool(
@@ -10,6 +11,7 @@ export function registerGradeTools(server: McpServer): void {
       description:
         "Returns the user's grades. Without courseid, returns the overall summary across all courses; " +
         "with courseid, returns the per-item breakdown for that course.",
+      annotations: READ_ONLY,
       inputSchema: {
         courseid: z
           .number()
@@ -22,7 +24,7 @@ export function registerGradeTools(server: McpServer): void {
       const result = courseid
         ? await callMoodleFunction("gradereport_user_get_grade_items", { courseid, userid })
         : await callMoodleFunction("gradereport_overview_get_course_grades", { userid });
-      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+      return json(result);
     }
   );
 }

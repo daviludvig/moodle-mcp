@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { callMoodleFunction, getCurrentUserId } from "../../moodle/client.js";
 import { htmlToText } from "../../moodle/text.js";
+import { json, READ_ONLY } from "../result.js";
 
 // Read-only by design: sending a message is a real, hard-to-undo action
 // (e.g. to a professor), so it's intentionally left out of this tool set.
@@ -13,6 +14,7 @@ export function registerMessageTools(server: McpServer): void {
       description:
         "Returns the student's private message conversations (with professors, classmates, etc.), " +
         "most recent first.",
+      annotations: READ_ONLY,
       inputSchema: {
         limit: z.number().optional().describe("Max number of conversations to return. Defaults to 20."),
       },
@@ -23,7 +25,7 @@ export function registerMessageTools(server: McpServer): void {
         userid,
         limitnum: limit ?? 20,
       });
-      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+      return json(result);
     }
   );
 
@@ -34,6 +36,7 @@ export function registerMessageTools(server: McpServer): void {
       description:
         "Returns the messages of one private conversation, newest first, as plain text. Get the " +
         "conversation id from moodle_get_messages.",
+      annotations: READ_ONLY,
       inputSchema: {
         conversationid: z.number().describe("Conversation id"),
         limit: z.number().optional().describe("Max number of messages. Defaults to 30."),
@@ -53,7 +56,7 @@ export function registerMessageTools(server: McpServer): void {
         time: new Date(m.timecreated * 1000).toISOString(),
         text: htmlToText(m.text),
       }));
-      return { content: [{ type: "text", text: JSON.stringify(messages, null, 2) }] };
+      return json(messages);
     }
   );
 }

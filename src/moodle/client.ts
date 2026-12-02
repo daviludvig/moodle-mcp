@@ -261,3 +261,8 @@ export async function getCurrentCourses(): Promise<Array<z.infer<typeof CourseSc
 export function resetSession(): void {
   clearCachedToken();
 }
+
+/** The courses a tool was asked about, or this semester's. */
+export async function resolveCourseIds(courseids?: number[]): Promise<number[]> {
+  return courseids?.length ? courseids : (await getCurrentCourses()).map((c) => c.id);
+}
