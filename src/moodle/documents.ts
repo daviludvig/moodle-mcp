@@ -1,5 +1,8 @@
+import path from "node:path";
 import { inflateRawSync } from "node:zlib";
+import { detect } from "chardet";
 import { getDocumentProxy } from "unpdf";
+import { projectRoot } from "../env.js";
 import { htmlToText } from "./text.js";
 
 export type DocumentKind = "pdf" | "pptx" | "docx" | "html" | "text";
@@ -44,6 +47,26 @@ export function unzip(bytes: Uint8Array, wanted: (name: string) => boolean): Map
   return entries;
 }
 
+/** Text in whatever encoding it was saved: older files are often in a regional one, not UTF-8. */
+function decodeText(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    const sample = bytes.subarray(0, 64 * 1024);
+    const declared = /charset=["']?([\w-]+)/i.exec(new TextDecoder("latin1").decode(sample.subarray(0, 2048)))?.[1];
+    for (const encoding of [declared, detect(sample)]) {
+      try {
+        if (encoding && !/^utf-?8$/i.test(encoding)) return new TextDecoder(encoding).decode(bytes);
+      } catch {
+        // a name TextDecoder doesn't know
+      }
+    }
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
 /** Text of Word/PowerPoint XML, one line per paragraph. */
 function officeXmlToText(xml: string): string {
   return htmlToText(xml.replace(/<\/[wa]:p>|<[wa]:br\/>/g, "\n").replace(/<w:tab\/>/g, " "));
@@ -57,7 +80,9 @@ export async function pdfPages(
   bytes: Uint8Array,
   { from = 1, to = Infinity, maxChars = Infinity } = {}
 ): Promise<{ totalPages: number; pages: string[] }> {
-  const pdf = await getDocumentProxy(bytes.slice()); // pdf.js takes ownership of the buffer, so hand it a copy
+  // The character maps Chinese, Japanese and Korean PDFs rely on; `npm run build` puts them there.
+  const cMapUrl = `${path.join(projectRoot, "dist", "cmaps")}/`;
+  const pdf = await getDocumentProxy(bytes.slice(), { cMapUrl, cMapPacked: true }); // a copy: pdf.js takes the buffer
   try {
     const pages: string[] = [];
     let chars = 0;
@@ -88,8 +113,8 @@ export async function documentPages(kind: DocumentKind, bytes: Uint8Array): Prom
       return [doc ? officeXmlToText(doc.toString("utf8")) : ""];
     }
     case "html":
-      return [htmlToText(new TextDecoder().decode(bytes))];
+      return [htmlToText(decodeText(bytes))];
     case "text":
-      return [new TextDecoder().decode(bytes)];
+      return [decodeText(bytes)];
   }
 }

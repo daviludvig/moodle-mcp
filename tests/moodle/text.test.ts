@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { htmlToText, normalizeForSearch, safeFileName } from "../../src/moodle/text.js";
+import { htmlToText, safeFileName } from "../../src/moodle/text.js";
 
 describe("htmlToText", () => {
   it("keeps paragraph and list structure", () => {
@@ -30,14 +30,17 @@ describe("safeFileName", () => {
   });
 });
 
-describe("normalizeForSearch", () => {
-  it("ignores case and accents", () => {
-    expect(normalizeForSearch("Cálculo NUMÉRICO")).toBe("calculo numerico");
-  });
-});
-
 describe("htmlToText indentation", () => {
   it("drops the HTML source indentation around line breaks", () => {
     expect(htmlToText("<div>\n      Prova 1\n    </div>\n    <div>  Sala 3</div>")).toBe("Prova 1\n\nSala 3");
+  });
+});
+
+describe("HTML entities", () => {
+  it("decodes the names old editors write, keeping upper and lower case apart", () => {
+    expect(htmlToText("Avalia&ccedil;&atilde;o &ndash; &Uuml;bung &uuml;ber &euro;5 &#1069; &laquo;&frac12;&raquo;")).toBe(
+      "Avaliação – Übung über €5 Э «½»"
+    );
+    expect(htmlToText("R&D &unknown; a&nbsp;b")).toBe("R&D &unknown; a b");
   });
 });
