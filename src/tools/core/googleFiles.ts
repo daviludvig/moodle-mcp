@@ -10,9 +10,9 @@ export function registerGoogleFileTools(server: McpServer): void {
       title: "Read a Google Drive or Docs link",
       description:
         "Reads a Google Docs, Sheets (one tab), Slides or Drive link found in a course, or lists a shared " +
-        "Drive folder. If it isn't shared with everyone, it opens the user's browser: they log in to Google " +
-        "if needed, the browser downloads the file with their own access, and it is read from their " +
-        "Downloads folder, where it stays. Tell the user to expect that. Nothing about their account is kept.",
+        "Drive folder. If it isn't shared with everyone, it opens the user's browser: they choose the Google " +
+        "account that has access (often the university's), the browser downloads the file, and it is read from " +
+        "their Downloads folder, where it stays. Tell the user to expect that before calling. Nothing about their account is kept.",
       // It may open the browser and leave a file in Downloads.
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
       inputSchema: {

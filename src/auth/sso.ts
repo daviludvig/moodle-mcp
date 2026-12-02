@@ -25,10 +25,16 @@ export function windowsLauncher(nodePath: string, handlerPath: string): Buffer {
   return Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(vbsContent, "utf16le")]);
 }
 
+/** Leaves an identical file alone: Windows locks the launcher while an earlier login is still using it. */
+export function writeIfChanged(file: string, content: Buffer): void {
+  if (fs.existsSync(file) && fs.readFileSync(file).equals(content)) return;
+  fs.writeFileSync(file, content);
+}
+
 function registerWindows(scheme: string, handlerPath: string): void {
   const vbsPath = path.join(userDir, "login-launcher.vbs");
   fs.mkdirSync(userDir, { recursive: true });
-  fs.writeFileSync(vbsPath, windowsLauncher(process.execPath, handlerPath));
+  writeIfChanged(vbsPath, windowsLauncher(process.execPath, handlerPath));
 
   const command = `wscript.exe "${vbsPath}" "%1"`;
 

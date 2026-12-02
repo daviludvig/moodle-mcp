@@ -99,7 +99,10 @@ export async function readGoogleFile(link: GoogleLink): Promise<GoogleFile> {
   if (link.kind === "published" || link.kind === "folder") {
     throw new Error("This one isn't shared with everyone with the link, and Google has no download for it. Open it in the browser.");
   }
-  return waitForDownload(link.id, downloadsFolder(), () => openInBrowser(link.download));
+  // Through Google's "choose an account" page: it would otherwise use the first account in the browser,
+  // often the personal one, when the file is shared with the university's.
+  const chooser = `https://accounts.google.com/AccountChooser?${new URLSearchParams({ continue: link.download })}`;
+  return waitForDownload(link.id, downloadsFolder(), () => openInBrowser(chooser));
 }
 
 /** Text of each slide in the page of a published presentation, which has it for screen readers. */

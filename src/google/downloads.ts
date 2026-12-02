@@ -4,9 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import type { GoogleFile } from "./drive.js";
 
-const WAIT_MS = 4 * 60 * 1000; // the user may have to log in to Google first
+const ANSWER_MS = 50_000; // before the apps' own limit (Codex: 60 s)
+const WAIT_MS = 10 * 60 * 1000; // what goes on in the background: the user may have to log in to Google first
 const POLL_MS = 1000;
-const REUSE_MS = 10 * 60 * 1000;
 
 const tryRun = (command: string, args: string[]): string => {
   try {
@@ -63,7 +63,7 @@ async function nextDownload(folder: string, open: () => void, origin: typeof dow
   open();
   let last = before;
   for (const deadline = Date.now() + waitMs; Date.now() < deadline; ) {
-    await new Promise((resolve) => setTimeout(resolve, pollMs));
+    await new Promise((resolve) => setTimeout(resolve, pollMs).unref()); // don't outlive the AI app
     const now = filesIn(folder);
     const arrived = [...now].filter(([name, f]) => {
       const old = before.get(name);
@@ -77,29 +77,50 @@ async function nextDownload(folder: string, open: () => void, origin: typeof dow
     // shortcut: Linux doesn't say, so there it is the only new file; read Chromium's "user.xdg.origin.url" mark if Node gets xattrs.
     if (noted.length === 1 && noted[0].from === undefined) return noted[0].file;
   }
-  throw new Error(
-    "The file wasn't downloaded. The browser was opened for the user to log in to Google and get it: they may not have finished, " +
-      "may not have access to it, or their browser saved it outside the Downloads folder. Ask them, then try again."
-  );
+  throw notYet();
 }
 
+const notYet = () =>
+  new Error(
+    "The file hasn't arrived in the Downloads folder yet. The browser was opened for the user to choose a Google account and " +
+      "download it. Ask them what they see. If they are still logging in or the download is running, call this again when it " +
+      "finishes. If Google says they need access, that account can't open the file: call this again and have them choose " +
+      "another one, usually the university's. If no account of theirs works, only the teacher can share it."
+  );
+
 // Only which download is which file, in memory: an app that stops waiting for a slow login finds it on its next call.
-const downloads = new Map<string, { file: Promise<string>; started: number }>();
+const downloads = new Map<string, { file: Promise<string>; started: number; gaveUp: boolean }>();
 
 /** Opens the browser on a download and returns the file once it is in the folder. */
 export async function waitForDownload(
   id: string,
   folder: string,
   open: () => void,
-  { origin = downloadOrigin, waitMs = WAIT_MS, pollMs = POLL_MS } = {}
+  { origin = downloadOrigin, waitMs = WAIT_MS, pollMs = POLL_MS, answerMs = ANSWER_MS } = {}
 ): Promise<GoogleFile> {
   let current = downloads.get(id);
-  if (!current || Date.now() - current.started > REUSE_MS) {
-    current = { file: nextDownload(folder, open, origin, waitMs, pollMs), started: Date.now() };
+  if (!current || Date.now() - current.started > WAIT_MS) {
+    current = { file: nextDownload(folder, open, origin, waitMs, pollMs), started: Date.now(), gaveUp: false };
     downloads.set(id, current);
     current.file.catch(() => downloads.delete(id));
   }
-  const file = await current.file;
+  const entry = current;
+  const answerAfter = (ms: number) => {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), ms)));
+    return Promise.race([entry.file, late]).finally(() => clearTimeout(timer));
+  };
+  // Asked again after an answer without the file: it may be there by now; if not, the user needs the page again.
+  let file = entry.gaveUp ? await answerAfter(pollMs) : undefined;
+  if (!file) {
+    if (entry.gaveUp) open();
+    entry.gaveUp = false;
+    file = await answerAfter(answerMs);
+  }
+  if (!file) {
+    entry.gaveUp = true;
+    throw notYet();
+  }
   if (!fs.existsSync(file)) {
     downloads.delete(id);
     throw new Error("The downloaded file is no longer there. Try again.");
