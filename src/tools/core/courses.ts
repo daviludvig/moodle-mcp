@@ -74,13 +74,13 @@ const MAX_FILES_LISTED_PER_ITEM = 15;
 export function courseOutline(sections: CourseSection[]): string {
   const lines: string[] = [];
   for (const section of sections) {
-    lines.push(`## ${section.name || "(untitled section)"} (section ${section.id})`);
+    lines.push(`## ${htmlToText(section.name) || "(untitled section)"} (section ${section.id})`);
     const summary = htmlToText(section.summary ?? "").replace(/\s+/g, " ");
     if (summary) lines.push(clip(summary, 300));
     for (const url of linkedMaterial(section.summary ?? "")) lines.push(`- link: ${url}`);
     for (const mod of section.modules) {
       const description = htmlToText(mod.description ?? "").replace(/\s+/g, " ");
-      lines.push(`- ${mod.name} [${mod.modname}, cmid ${mod.id}]${description ? `: ${clip(description, 200)}` : ""}`);
+      lines.push(`- ${htmlToText(mod.name)} [${mod.modname}, cmid ${mod.id}]${description ? `: ${clip(description, 200)}` : ""}`);
       for (const url of linkedMaterial(mod.description ?? "")) lines.push(`  - link: ${url}`);
       const files = (mod.contents ?? []).filter((f) => f.fileurl);
       for (const f of files.slice(0, MAX_FILES_LISTED_PER_ITEM)) {

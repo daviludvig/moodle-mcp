@@ -150,9 +150,9 @@ export function searchCourseContents(
   for (const section of sections) {
     for (const mod of section.modules) {
       const text = [
-        section.name,
+        htmlToText(section.name),
         htmlToText(section.summary ?? ""),
-        mod.name,
+        htmlToText(mod.name),
         htmlToText(mod.description ?? ""),
         ...(mod.contents ?? []).map((f) => f.filename ?? ""),
       ].join(" ");
@@ -160,9 +160,9 @@ export function searchCourseContents(
       hits.push({
         courseid: course.id,
         course: course.fullname,
-        section: section.name,
+        section: htmlToText(section.name),
         cmid: mod.id,
-        name: mod.name,
+        name: htmlToText(mod.name),
         type: mod.modname,
         files: (mod.contents ?? []).flatMap((f) => (f.fileurl ? [{ filename: f.filename, url: f.fileurl }] : [])),
       });
@@ -460,8 +460,8 @@ export function registerFileTools(server: McpServer): void {
       if (!section || !mod) throw new Error(`Item ${cmid} not found in course ${courseid}.`);
 
       const header = [
-        `# ${mod.name}`,
-        `Type: ${mod.modname} (instance id ${mod.instance}) · Section: ${section.name}`,
+        `# ${htmlToText(mod.name)}`,
+        `Type: ${mod.modname} (instance id ${mod.instance}) · Section: ${htmlToText(section.name)}`,
         mod.url ? `Open in browser: ${mod.url}` : "",
         ...(mod.dates ?? []).map((d) => `${d.label} ${toDate(d.timestamp)}`),
         mod.description ? `\n${htmlToText(mod.description, { links: true })}` : "",
