@@ -15,6 +15,7 @@ import { documentKind, documentPages, pdfPages } from "../../moodle/documents.js
 import { excerptAround, findMatch, normalizeForSearch, parseQuery } from "../../moodle/search.js";
 import { htmlToText, safeFileName } from "../../moodle/text.js";
 import { extractModuleFiles, type CourseSection } from "./courses.js";
+import { json, READ_ONLY } from "../result.js";
 
 type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
 
@@ -406,6 +407,7 @@ export function registerFileTools(server: McpServer): void {
         "the text of HTML/plain-text/CSV files, or the image itself. Other formats (Word, PowerPoint, " +
         "zip) are saved locally and the path is returned. Get file URLs from moodle_get_module_files, " +
         "moodle_search_materials or moodle_get_course_contents.",
+      annotations: READ_ONLY,
       inputSchema: {
         fileurl: z.string().url().describe("A file URL returned by Moodle (fileurl field)"),
         pages: z
@@ -427,6 +429,7 @@ export function registerFileTools(server: McpServer): void {
         "Page and Book text, Label text, the content of a File resource (PDF text), Folder and URL " +
         "links, and for an Assignment its statement, attachments, due date, your submission status " +
         "and the teacher's feedback. Get cmids from moodle_get_course_contents or moodle_search_materials.",
+      annotations: READ_ONLY,
       inputSchema: {
         courseid: z.number().describe("Course ID"),
         cmid: z.number().describe("The item's course module id (the module 'id' in course contents)"),
@@ -486,6 +489,7 @@ export function registerFileTools(server: McpServer): void {
         "such as synonyms or other languages: 'final grade | average | nota final'. In languages written " +
         "without spaces, put one between separate words. Searches this semester's courses unless " +
         "courseids or all_courses is given.",
+      annotations: READ_ONLY,
       inputSchema: {
         query: z
           .string()
@@ -606,7 +610,7 @@ export function registerFileTools(server: McpServer): void {
         moreInsideFiles: more(insideFiles.length),
         notes: notes.length ? notes : undefined,
       };
-      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+      return json(result);
     }
   );
 

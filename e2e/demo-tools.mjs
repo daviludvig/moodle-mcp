@@ -36,13 +36,17 @@ const EXPECTED = [
   [/usernotcompletedcourse|completionnotenabled|nocriteriaset/i, "the course doesn't track this"],
 ];
 
+const MAX_LIST_CHARS = 50_000;
+
 const results = [];
 async function call(name, args = {}) {
   const started = Date.now();
   const res = await client.callTool({ name, arguments: args }, undefined, { timeout: 180_000 });
   const text = res.content.map((c) => c.text ?? `[${c.type}]`).join("\n");
   const expected = res.isError && EXPECTED.find(([pattern]) => pattern.test(text))?.[1];
-  const outcome = !res.isError ? "ok" : expected ? "refused" : "FAILED";
+  // Lists must fit in an AI app's limits; reading a file or a page may be long.
+  const tooBig = !res.isError && !/read_|contents|review|posts|search/.test(name) && text.length > MAX_LIST_CHARS;
+  const outcome = tooBig ? "TOO BIG" : !res.isError ? "ok" : expected ? "refused" : "FAILED";
   results.push({ name, outcome });
   const detail = outcome === "ok" ? `${text.length} chars` : outcome === "refused" ? expected : text.slice(0, 250);
   console.log(`${outcome.padEnd(8)} ${name} ${JSON.stringify(args)} (${((Date.now() - started) / 1000).toFixed(1)} s): ${detail}`);
@@ -140,7 +144,7 @@ try {
 
   const called = new Set(results.map((r) => r.name));
   const missed = (await client.listTools()).tools.map((t) => t.name).filter((n) => !called.has(n) && !SKIPPED.has(n));
-  const failed = [...new Set(results.filter((r) => r.outcome === "FAILED").map((r) => r.name))];
+  const failed = [...new Set(results.filter((r) => r.outcome === "FAILED" || r.outcome === "TOO BIG").map((r) => r.name))];
   const onlyRefused = [...called].filter((n) => results.filter((r) => r.name === n).every((r) => r.outcome === "refused"));
   console.log(`\n${called.size} tools called. Failed: ${failed.join(", ") || "none"}.`);
   console.log(`Never answered, only refused: ${onlyRefused.join(", ") || "none"}. Not called: ${missed.join(", ") || "none"}.`);

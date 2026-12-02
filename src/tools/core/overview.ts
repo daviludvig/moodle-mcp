@@ -4,6 +4,7 @@ import { callMoodleFunction, getCurrentCourses, getCurrentUserId, getEnrolledCou
 import { getAnnouncements } from "../activities/forums.js";
 import { getPendingSubmissions } from "./assignments.js";
 import type { CourseSection } from "./courses.js";
+import { json, READ_ONLY } from "../result.js";
 
 const DAY = 86400;
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
@@ -54,6 +55,7 @@ export function registerOverviewTools(server: McpServer): void {
         "assignments still to submit (due within `days`, plus undated ones), upcoming calendar " +
         "deadlines, announcements from the last 7 days, and unread notification/message counts. " +
         "Start here for 'what do I have to do', 'what's new' or planning requests.",
+      annotations: READ_ONLY,
       inputSchema: {
         days: z.number().optional().describe("How far ahead to look for deadlines. Defaults to 14."),
       },
@@ -102,7 +104,7 @@ export function registerOverviewTools(server: McpServer): void {
         unreadNotifications: settled(notifications),
         unreadConversations: settled(conversations),
       };
-      return { content: [{ type: "text", text: JSON.stringify(overview, null, 2) }] };
+      return json(overview);
     }
   );
 
@@ -113,6 +115,7 @@ export function registerOverviewTools(server: McpServer): void {
       description:
         "Lists course items that were added or changed in the last `days` days (new files, edited " +
         "pages, new forum discussions, grades, ...). Without courseids, checks this semester's courses.",
+      annotations: READ_ONLY,
       inputSchema: {
         days: z.number().optional().describe("Look back this many days. Defaults to 7."),
         courseids: z.array(z.number()).optional().describe("Course IDs. Omit for this semester's courses."),

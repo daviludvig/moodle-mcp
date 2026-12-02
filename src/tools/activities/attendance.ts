@@ -3,6 +3,7 @@ import { z } from "zod";
 import { callMoodleFunction, getCurrentCourses } from "../../moodle/client.js";
 import { htmlToText } from "../../moodle/text.js";
 import type { CourseSection } from "../core/courses.js";
+import { READ_ONLY } from "../result.js";
 
 // mod_attendance exposes no web service functions to students; the official
 // app reads and self-marks through tool_mobile_get_content with the plugin's
@@ -49,6 +50,7 @@ export function registerAttendanceTools(server: McpServer): void {
         "Returns your attendance summary for each Attendance activity (sessions taken, points and " +
         "percentage) and the ids of sessions currently open for self-marking. Without courseid, checks " +
         "this semester's courses. Requires the Attendance plugin (mod_attendance) on the site.",
+      annotations: READ_ONLY,
       inputSchema: {
         courseid: z.number().optional().describe("Course ID. Omit for this semester's courses."),
       },

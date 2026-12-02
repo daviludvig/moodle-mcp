@@ -6,6 +6,15 @@ Ask your AI about your Moodle: deadlines, grades, announcements, and what's insi
 ![Windows | macOS | Linux](https://img.shields.io/badge/works%20on-Windows%20%7C%20macOS%20%7C%20Linux-informational)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+## Why this one
+
+- **No token to copy.** Log in on your university's own page, in your own browser, single sign-on included. When the login expires, it opens again by itself.
+- **It reads the material, not just the file names.** It searches inside PDFs, slides, Word files and forum replies, in all your courses at once.
+- **Any language.** Portuguese, Russian, Arabic, Chinese, Japanese, Hindi: nothing in it depends on the words of one language.
+- **Windows, macOS and Linux**, with the whole login tested on the three at every change.
+
+There are [other Moodle servers](docs/compare.md), and some fit other needs better.
+
 ## Install
 
 **1.** With [Node.js](https://nodejs.org) 20 or newer, run:

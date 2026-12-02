@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { callMoodleFunction, getCurrentUserId } from "../../moodle/client.js";
+import { json, READ_ONLY } from "../result.js";
 
 export function registerCompletionTools(server: McpServer): void {
   server.registerTool(
@@ -12,6 +13,7 @@ export function registerCompletionTools(server: McpServer): void {
         "Note: some institutions disable this report for students (Moodle returns a " +
         "'cannotviewreport' error in that case) — moodle_get_activities_completion is a " +
         "more reliable per-activity alternative.",
+      annotations: READ_ONLY,
       inputSchema: {
         courseid: z.number().describe("Numeric course ID (obtained via moodle_list_courses)"),
       },
@@ -22,7 +24,7 @@ export function registerCompletionTools(server: McpServer): void {
         courseid,
         userid,
       });
-      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+      return json(result);
     }
   );
 
@@ -34,6 +36,7 @@ export function registerCompletionTools(server: McpServer): void {
         "Returns the completion status (completed, pending, not started) of each trackable " +
         "activity in a course. Empty results mean the course doesn't have activity completion " +
         "tracking enabled, not that something is broken.",
+      annotations: READ_ONLY,
       inputSchema: {
         courseid: z.number().describe("Numeric course ID (obtained via moodle_list_courses)"),
       },
@@ -44,7 +47,7 @@ export function registerCompletionTools(server: McpServer): void {
         courseid,
         userid,
       });
-      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+      return json(result);
     }
   );
 }

@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { callMoodleFunction, getCurrentUserId } from "../../moodle/client.js";
+import { json, READ_ONLY } from "../result.js";
 
 export function registerNotificationTools(server: McpServer): void {
   server.registerTool(
@@ -10,6 +11,7 @@ export function registerNotificationTools(server: McpServer): void {
       description:
         "Returns the student's Moodle notifications (grade released, assignment graded, new forum " +
         "post, etc.) — the same feed as the bell icon in the Moodle UI.",
+      annotations: READ_ONLY,
       inputSchema: {
         limit: z.number().optional().describe("Max number of notifications to return. Defaults to 20."),
       },
@@ -21,7 +23,7 @@ export function registerNotificationTools(server: McpServer): void {
         limit: limit ?? 20,
         offset: 0,
       });
-      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+      return json(result);
     }
   );
 }
