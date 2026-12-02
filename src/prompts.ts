@@ -56,8 +56,8 @@ export function registerPrompts(server: McpServer): void {
       prompt(
         `Catch me up on the course "${course}".
 1. Find it with moodle_list_courses (match by name, prefer the current semester) and call moodle_get_course_info.
-2. Call moodle_search_materials for the syllabus ("plano de ensino", "syllabus", "cronograma", "ementa") in that course and read it with moodle_read_file.
-3. Call moodle_get_course_contents, moodle_get_announcements for that course, and moodle_get_grades with its courseid.
+2. Call moodle_get_course_contents. From the item names and sections, pick the documents that describe how the course works (syllabus, schedule, first-class slides, whatever they are called in the course's language) and read them with moodle_read_activity or moodle_read_file.
+3. Call moodle_get_announcements for that course and moodle_get_grades with its courseid.
 4. Output: teachers, how the final grade is computed, the schedule (covered so far vs. coming next), upcoming assessments, my grades so far, and the 3 most important things to do now.`
       )
   );
@@ -114,7 +114,7 @@ export function registerPrompts(server: McpServer): void {
       prompt(
         `Show me where my grades stand${course ? ` in "${course}"` : " in this semester's courses"}.
 1. Call moodle_get_grades without a courseid for the overview, then with each relevant courseid for the item breakdown.
-2. To learn how the final grade is computed, read the syllabus (moodle_search_materials "plano de ensino" / "syllabus", then moodle_read_file). If it can't be found, say the weighting is assumed.
+2. To learn how the final grade is computed, call moodle_get_course_contents, pick by name the documents likely to describe the grading (a syllabus or course plan, in any language) and read them. If that fails, moodle_search_materials with search_inside_files and words for "average", "weight", "final grade" in the course's language. If it can't be found, say the weighting is assumed.
 3. Call moodle_get_pending_submissions to list assessed work that is still open.
 4. Output per course: current grade, graded items, missing items, and the minimum score I need on what's left to pass (use the pass mark from the syllabus, or say which one you assumed).`
       )
