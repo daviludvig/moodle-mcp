@@ -100,6 +100,19 @@ CI runs three layers on Windows, macOS and Linux:
 `$BROWSER` (a command line, `%s` for the URL) is how the tests pick the browser. Users
 can set it too.
 
+## Publishing to npm
+
+`release.yml` can also publish each version to npm as `@daviludvig/moodle-mcp`, without a
+token: npm trusts the workflow itself. To turn it on, once:
+
+1. With an npm account named `daviludvig`: `npm login`, then `npm publish` from `main`. npm
+   only lets you configure a package that already exists.
+2. On npmjs.com, in the package's settings, add a **trusted publisher**: GitHub Actions,
+   repository `daviludvig/moodle-mcp`, workflow `release.yml`.
+3. `gh variable set NPM_PUBLISH --body true`
+
+Then change the README's install line to `npm install -g @daviludvig/moodle-mcp`.
+
 ## Testing every tool
 
 `npm run e2e:demo` (after `npm run build`) calls every tool on

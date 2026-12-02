@@ -1,13 +1,12 @@
 {
-  "name": "moodle-mcp",
+  "name": "@daviludvig/moodle-mcp",
   "version": "0.3.0",
-  "description": "Use your Moodle from Claude: courses, grades, deadlines, PDFs and activities. Log in through your browser (works with SSO/CAS), no tokens to copy.",
+  "description": "Ask your AI assistant about your Moodle: deadlines, grades, course files and forums. Log in through your browser, no tokens to copy.",
   "keywords": [
     "moodle",
     "mcp",
     "mcp-server",
     "model-context-protocol",
-    "claude",
     "lms",
     "education",
     "students",
@@ -28,6 +27,9 @@
   "files": [
     "dist"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=20"
   },

@@ -1,12 +1,10 @@
 import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const projectRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-const CALLBACK_PATH = path.join(projectRoot, ".sso-callback.json");
+import { CALLBACK_PATH, userDir } from "../env.js";
 
 const rawUrl = process.argv[2];
 
 if (rawUrl) {
-  fs.writeFileSync(CALLBACK_PATH, JSON.stringify({ rawUrl, receivedAt: Date.now() }, null, 2), "utf-8");
+  fs.mkdirSync(userDir, { recursive: true });
+  // Owner-only: it holds the token until the server reads it.
+  fs.writeFileSync(CALLBACK_PATH, JSON.stringify({ rawUrl, receivedAt: Date.now() }, null, 2), { mode: 0o600 });
 }
