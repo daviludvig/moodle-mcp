@@ -14,11 +14,6 @@ export function getStorePath(): string {
   return path.join(configHome, "moodle-mcp", "token");
 }
 
-/** The Google Calendar login, kept next to the Moodle token and protected the same way. */
-export function getGoogleStorePath(): string {
-  return `${getStorePath()}.google`;
-}
-
 // macOS/Linux: a file only this user can read (mode 600 in a 700 folder), the
 // way gh, aws and ssh keep credentials. keytar is archived, and `security
 // add-generic-password -w <token>` would expose the token in the process list.
@@ -54,14 +49,15 @@ const DECRYPT_SCRIPT =
   "$bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure); " +
   "[System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)";
 
-export function saveToken(token: string, storePath = getStorePath()): void {
-  if (!isWindows()) return saveOwnerOnly(storePath, token);
+export function saveToken(token: string): void {
+  if (!isWindows()) return saveOwnerOnly(getStorePath(), token);
   const encrypted = execFileSync(
     "powershell.exe",
     ["-NoProfile", "-NonInteractive", "-Command", ENCRYPT_SCRIPT],
     { input: token + "\n", encoding: "utf-8", windowsHide: true }
   ).trim();
 
+  const storePath = getStorePath();
   fs.mkdirSync(path.dirname(storePath), { recursive: true });
   fs.writeFileSync(storePath, encrypted, "utf-8");
 }
@@ -71,7 +67,8 @@ export function clearToken(): void {
   if (fs.existsSync(storePath)) fs.unlinkSync(storePath);
 }
 
-export function loadToken(storePath = getStorePath()): string | null {
+export function loadToken(): string | null {
+  const storePath = getStorePath();
   if (!fs.existsSync(storePath)) return null;
   const encrypted = fs.readFileSync(storePath, "utf-8").trim();
   if (!encrypted) return null;

@@ -13,7 +13,6 @@ import { registerPrompts } from "./prompts.js";
 import { registerGradeTools } from "./tools/core/grades.js";
 import { registerAssignmentTools } from "./tools/core/assignments.js";
 import { registerCalendarTools } from "./tools/core/calendar.js";
-import { registerGoogleCalendarTools } from "./tools/core/googleCalendar.js";
 import { registerCompletionTools } from "./tools/core/completion.js";
 import { registerMessageTools } from "./tools/core/messages.js";
 import { registerNotificationTools } from "./tools/core/notifications.js";
@@ -35,7 +34,7 @@ import { registerAttendanceTools } from "./tools/activities/attendance.js";
 config({ path: path.join(projectRoot, ".env"), quiet: true }); // dotenv logs to stdout, which would corrupt the MCP stdio stream
 
 // Sent to the client at connect time: a map from common requests to the right tools.
-const INSTRUCTIONS = `Access to the user's Moodle (they are a student). Everything on Moodle is read-only except moodle_mark_attendance: call it only when the user explicitly asks to mark attendance.
+const INSTRUCTIONS = `Access to the user's Moodle (they are a student). Everything is read-only except moodle_mark_attendance: call it only when the user explicitly asks to mark attendance.
 Login is automatic: any tool opens the browser login when needed. Just call the tool, and never ask the user for a password or token.
 Where to start:
 - "What do I have to do / what's due / plan my week": moodle_get_overview.
@@ -59,7 +58,6 @@ registerOverviewTools(server);
 registerGradeTools(server);
 registerAssignmentTools(server);
 registerCalendarTools(server);
-registerGoogleCalendarTools(server);
 registerCompletionTools(server);
 registerMessageTools(server);
 registerNotificationTools(server);
