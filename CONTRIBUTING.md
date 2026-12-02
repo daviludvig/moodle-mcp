@@ -100,6 +100,27 @@ CI runs three layers on Windows, macOS and Linux:
 `$BROWSER` (a command line, `%s` for the URL) is how the tests pick the browser. Users
 can set it too.
 
+## Publishing to npm
+
+`release.yml` can also publish each version to npm as `@daviludvig/moodle-mcp`, without a
+token: npm trusts the workflow itself. To turn it on, once:
+
+1. With an npm account named `daviludvig`: `npm login`, then `npm publish` from `main`. npm
+   only lets you configure a package that already exists.
+2. On npmjs.com, in the package's settings, add a **trusted publisher**: GitHub Actions,
+   repository `daviludvig/moodle-mcp`, workflow `release.yml`.
+3. `gh variable set NPM_PUBLISH --body true`
+
+Then change the README's install line to `npm install -g @daviludvig/moodle-mcp`.
+
+## Testing every tool
+
+`npm run e2e:demo` (after `npm run build`) calls every tool on
+[Moodle's public demo school](https://school.moodledemo.net), which has all kinds of
+activities and runs the newest Moodle. It uses the demo student printed on the site's login
+page, never your own login. Run it after changing a tool. If the login is refused, the
+password has changed: set `MOODLE_DEMO_PASSWORD`.
+
 ## Before opening a PR
 
 ```bash
@@ -135,9 +156,10 @@ feature/x ──PR──▶ develop ──▶ release/x.y.z ──PR──▶ ma
    (or `gh workflow run release.yml`). This creates `v<version>`, marks it as
    the latest release and moves the `stable` tag, which the README installs.
 
-`main` and `develop` are protected: changes go through PRs whose checks pass. Only
-`release/*` branches can merge into `main` (the `release-pr` check), with a version
-that isn't stable yet.
+`main` and `develop` are protected, for admins too: changes go through PRs whose checks
+pass. The `branch-flow` check refuses a PR to `develop` that isn't from `feature/*` or
+`fix/*` (or Dependabot), and a PR to `main` that isn't from `release/*` with a version
+that isn't stable yet. No version is published from anything else.
 
 ## Adding a new Moodle tool
 

@@ -22,7 +22,8 @@ RUN npm ci --ignore-scripts
 COPY tsconfig.json ./
 COPY src ./src
 COPY e2e ./e2e
-RUN npm run build && chown -R node:node /app
+# /app stays root's, as after `sudo npm install -g`: logging in must not write there.
+RUN npm run build
 
 USER node
 # Chromium is this user's default browser, like on a fresh desktop install.

@@ -1,7 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { callMoodleFunction, getCurrentCourses, getEnrolledCourses } from "../../moodle/client.js";
+import { callMoodleFunction, getCurrentCourses, resolveCourseIds } from "../../moodle/client.js";
 import { htmlToText } from "../../moodle/text.js";
+import { json, LIST_TEXT, READ_ONLY } from "../result.js";
 
 interface Forum {
   id: number;
@@ -73,6 +74,7 @@ export function registerForumTools(server: McpServer): void {
         "Returns the latest posts from each course's Announcements (news) forum, as plain text, newest " +
         "first. Teachers often post exam dates, schedule changes and assignment details here. Without " +
         "courseids, checks this semester's courses.",
+      annotations: READ_ONLY,
       inputSchema: {
         courseids: z.array(z.number()).optional().describe("Course IDs. Omit for this semester's courses."),
         per_course: z.number().optional().describe("Posts per course. Defaults to 5."),
@@ -83,7 +85,7 @@ export function registerForumTools(server: McpServer): void {
       const ids = courseids?.length ? courseids : (await getCurrentCourses()).map((c) => c.id);
       const since = days ? Math.floor(Date.now() / 1000) - days * 86400 : 0;
       const posts = ids.length ? await getAnnouncements(ids, per_course ?? 5, since) : [];
-      return { content: [{ type: "text", text: JSON.stringify(posts, null, 2) }] };
+      return json(posts);
     }
   );
 
@@ -91,22 +93,19 @@ export function registerForumTools(server: McpServer): void {
     "moodle_get_forums",
     {
       title: "List course forums",
-      description: "Returns the discussion forums available in the given courses. Without courseids, checks all enrolled courses.",
+      description: "Returns the discussion forums available in the given courses. Without courseids, checks this semester's courses.",
+      annotations: READ_ONLY,
       inputSchema: {
         courseids: z
           .array(z.number())
           .optional()
-          .describe("List of course IDs. Omit for all enrolled courses."),
+          .describe("List of course IDs. Omit for this semester's courses."),
       },
     },
     async ({ courseids }) => {
-      let ids = courseids;
-      if (!ids || ids.length === 0) {
-        const courses = await getEnrolledCourses();
-        ids = courses.map((c) => c.id);
-      }
+      const ids = await resolveCourseIds(courseids);
       const forums = await callMoodleFunction("mod_forum_get_forums_by_courses", { courseids: ids });
-      return { content: [{ type: "text", text: JSON.stringify(forums, null, 2) }] };
+      return json(forums, LIST_TEXT);
     }
   );
 
@@ -115,13 +114,14 @@ export function registerForumTools(server: McpServer): void {
     {
       title: "Forum discussion topics",
       description: "Returns the discussion topics posted in a specific forum (obtained via moodle_get_forums).",
+      annotations: READ_ONLY,
       inputSchema: {
         forumid: z.number().describe("Forum ID"),
       },
     },
     async ({ forumid }) => {
-      const discussions = await callMoodleFunction("mod_forum_get_forum_discussions_paginated", { forumid });
-      return { content: [{ type: "text", text: JSON.stringify(discussions, null, 2) }] };
+      const discussions = await callMoodleFunction("mod_forum_get_forum_discussions", { forumid });
+      return json(discussions);
     }
   );
 
@@ -130,13 +130,14 @@ export function registerForumTools(server: McpServer): void {
     {
       title: "Forum discussion posts",
       description: "Returns the posts/replies within a specific forum discussion (obtained via moodle_get_forum_discussions).",
+      annotations: READ_ONLY,
       inputSchema: {
         discussionid: z.number().describe("Discussion ID"),
       },
     },
     async ({ discussionid }) => {
       const posts = await callMoodleFunction("mod_forum_get_discussion_posts", { discussionid });
-      return { content: [{ type: "text", text: JSON.stringify(posts, null, 2) }] };
+      return json(posts);
     }
   );
 }

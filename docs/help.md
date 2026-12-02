@@ -2,6 +2,8 @@
 
 ## Claude Desktop, VS Code, Cursor and other apps
 
+**ChatGPT's desktop app:** **Settings → MCP servers**, add a **STDIO** server with the command `moodle-mcp` and the variable `MOODLE_URL`. It shares this setup with Codex, so if you ran the Codex command it is already there.
+
 Add this server to the app's MCP config (Claude Desktop: **Settings → Developer → Edit Config**; VS Code: `.vscode/mcp.json`, under `"servers"`; Cursor: `~/.cursor/mcp.json`; Gemini CLI: `~/.gemini/settings.json`):
 
 ```json
@@ -31,13 +33,13 @@ On Windows, use `"command": "cmd"` with `"args": ["/c", "moodle-mcp"]`. Then res
 
 - **Update:** run the install command again.
 - **Try new features first:** install with `#main` instead of `#stable` ([versions](https://github.com/daviludvig/moodle-mcp/releases)).
-- **Uninstall:** `npm uninstall -g moodle-mcp`. To leave nothing behind, see the last item below.
+- **Uninstall:** `npm uninstall -g @daviludvig/moodle-mcp` (`moodle-mcp` for 0.3.0 and older). To leave nothing behind, see the last item below.
 
 ## Privacy and security
 
 - Your password never passes through this tool: you type it on your Moodle's own page.
 - The login token stays on your computer. On Windows it is encrypted for your account (DPAPI, `%APPDATA%\moodle-mcp\token.dat`). On macOS and Linux it is in `~/.config/moodle-mcp/token`, readable only by you.
-- Adding your Moodle calendar to Google Calendar gives Google a private link to read it. This tool never gets access to your Google account. To undo it, remove the calendar in Google Calendar's settings.
+- Adding your Moodle calendar to Google Calendar or Outlook gives Google or Microsoft a private link to read it. This tool never gets access to your account there. To undo it, remove the calendar in Google Calendar or Outlook.
 - Files it reads are kept in the `moodle-mcp` folder inside your temporary folder, with their text, so searches are fast. `moodle_logout` deletes the text; you can delete the folder at any time.
 - Login replies are signature-checked, and files are downloaded only from your own Moodle.
-- To remove everything: run `moodle_logout`, uninstall, then delete the login link handler. On Windows, run `reg delete HKCU\Software\Classes\moodlemcp /f`. On macOS, delete `~/Library/Application Support/moodle-mcp`. On Linux, delete `~/.local/share/moodle-mcp` and `~/.local/share/applications/moodlemcp-handler.desktop`.
+- To remove everything: run `moodle_logout`, uninstall, then delete the login link handler. On Windows, run `reg delete HKCU\Software\Classes\moodlemcp /f` and delete `%APPDATA%\moodle-mcp`. On macOS, delete `~/Library/Application Support/moodle-mcp`. On Linux, delete `~/.local/share/moodle-mcp` and `~/.local/share/applications/moodlemcp-handler.desktop`.

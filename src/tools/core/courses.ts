@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getMoodleUrl } from "../../env.js";
 import { callMoodleFunction, getEnrolledCourses } from "../../moodle/client.js";
 import { htmlToText } from "../../moodle/text.js";
+import { json, pick, READ_ONLY } from "../result.js";
 
 export interface CourseModuleContent {
   type?: string;
@@ -104,17 +105,23 @@ interface CourseByField {
   enddate?: number;
 }
 
+const COURSE_FIELDS = "id shortname fullname startdate enddate progress completed lastaccess hidden isfavourite".split(" ");
+
 export function registerCourseTools(server: McpServer): void {
   server.registerTool(
     "moodle_whoami",
     {
       title: "Check the Moodle connection",
       description: "Confirms authentication and returns basic info about the logged-in Moodle user.",
+      annotations: READ_ONLY,
       inputSchema: {},
     },
     async () => {
-      const info = await callMoodleFunction("core_webservice_get_site_info");
-      return { content: [{ type: "text", text: JSON.stringify(info, null, 2) }] };
+      // Only these fields: the rest includes userprivateaccesskey, a secret that opens the user's files.
+      const { userid, username, fullname, sitename, siteurl, release } =
+        await callMoodleFunction<Record<string, unknown>>("core_webservice_get_site_info");
+      const info = { userid, username, fullname, sitename, siteurl, release };
+      return json(info);
     }
   );
 
@@ -125,11 +132,12 @@ export function registerCourseTools(server: McpServer): void {
       description:
         "Returns the courses the authenticated user is enrolled in, including past ones " +
         "(compare startdate/enddate with today to tell the current semester apart).",
+      annotations: READ_ONLY,
       inputSchema: {},
     },
     async () => {
       const courses = await getEnrolledCourses();
-      return { content: [{ type: "text", text: JSON.stringify(courses, null, 2) }] };
+      return json(courses.map((c) => pick(c, COURSE_FIELDS)));
     }
   );
 
@@ -140,6 +148,7 @@ export function registerCourseTools(server: McpServer): void {
       description:
         "Returns a course's name, category, summary/syllabus text, start and end dates, and its " +
         "teachers (course contacts).",
+      annotations: READ_ONLY,
       inputSchema: {
         courseid: z.number().describe("Numeric course ID (obtained via moodle_list_courses)"),
       },
@@ -162,7 +171,7 @@ export function registerCourseTools(server: McpServer): void {
         url: `${getMoodleUrl()}/course/view.php?id=${course.id}`,
         summary: htmlToText(course.summary ?? ""),
       };
-      return { content: [{ type: "text", text: JSON.stringify(info, null, 2) }] };
+      return json(info);
     }
   );
 
@@ -177,6 +186,7 @@ export function registerCourseTools(server: McpServer): void {
         "probably hold the answer (a syllabus, a schedule, a first-day slide deck, in whatever " +
         "language the course uses), then read them with moodle_read_activity (cmid) or " +
         "moodle_read_file (url).",
+      annotations: READ_ONLY,
       inputSchema: {
         courseid: z.number().describe("Numeric course ID (obtained via moodle_list_courses)"),
       },
@@ -195,6 +205,7 @@ export function registerCourseTools(server: McpServer): void {
         "Returns downloadable files (slides, PDFs, resources, folder contents) from a course, with " +
         "their URLs. To read a file's contents, pass its url to moodle_read_file. " +
         "Optionally scoped to a single section.",
+      annotations: READ_ONLY,
       inputSchema: {
         courseid: z.number().describe("Numeric course ID (obtained via moodle_list_courses)"),
         sectionid: z.number().optional().describe("Restrict to a single section ID. Omit for the whole course."),
@@ -203,7 +214,7 @@ export function registerCourseTools(server: McpServer): void {
     async ({ courseid, sectionid }) => {
       const sections = await callMoodleFunction<CourseSection[]>("core_course_get_contents", { courseid });
       const files = extractModuleFiles(sections, sectionid);
-      return { content: [{ type: "text", text: JSON.stringify(files, null, 2) }] };
+      return json(files);
     }
   );
 }

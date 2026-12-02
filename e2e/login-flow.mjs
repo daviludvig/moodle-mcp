@@ -64,7 +64,7 @@ const stats = { launches: 0, logins: 0, confirmPages: 0 };
 let sessionValid = false; // the browser's Moodle session (cookie-backed in real Moodle)
 const fullPage = (inner) =>
   `<!doctype html><html><body style="margin:0">${inner}</body></html>`;
-const mock = createServer((req, res) => {
+const mock = createServer(async (req, res) => {
   const url = new URL(req.url, site);
   const html = (body) => {
     res.writeHead(200, { "content-type": "text/html" });
@@ -102,10 +102,13 @@ const mock = createServer((req, res) => {
   }
   if (url.pathname === "/webservice/rest/server.php") {
     res.setHeader("content-type", "application/json");
-    if (url.searchParams.get("wstoken") !== TOKEN) {
+    let body = ""; // the token must come here, not in the URL, which ends up in server logs
+    for await (const chunk of req) body += chunk;
+    const params = new URLSearchParams(body);
+    if (params.get("wstoken") !== TOKEN) {
       return res.end(JSON.stringify({ exception: "moodle_exception", errorcode: "invalidtoken", message: "Invalid token" }));
     }
-    if (url.searchParams.get("wsfunction") === "core_webservice_get_site_info") {
+    if (params.get("wsfunction") === "core_webservice_get_site_info") {
       return res.end(JSON.stringify({ userid: 7, username: "e2e", fullname: "E2E Student", sitename: "Mock Moodle" }));
     }
     return res.end(JSON.stringify({ exception: "moodle_exception", errorcode: "notmocked", message: "not mocked" }));

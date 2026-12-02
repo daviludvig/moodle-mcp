@@ -1,0 +1,44 @@
+name: Branch flow
+
+# Required check on main and develop: a PR from the wrong kind of branch can't be merged.
+#   main    <- release/*, from this repository, with a version that isn't stable yet
+#   develop <- feature/*, fix/* or Dependabot
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, synchronize, reopened, edited] # edited: the PR's target branch can be changed
+
+permissions:
+  contents: read
+
+jobs:
+  branch-flow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check the branch
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          refuse() { echo "::error::$1 See \"Branches and versions\" in CONTRIBUTING.md."; exit 1; }
+          if [ "$BASE" = develop ]; then
+            case "$HEAD" in
+              feature/?* | fix/?*) exit 0 ;;
+            esac
+            [ "$AUTHOR" = "dependabot[bot]" ] || refuse "develop only accepts feature/* and fix/* branches, not '$HEAD'."
+            exit 0
+          fi
+          case "$HEAD" in
+            release/?*) ;;
+            *) refuse "main only accepts release/* branches, not '$HEAD'. Open this PR against develop." ;;
+          esac
+          [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ] || refuse "Releases are made from this repository, not from a fork."
+          version=$(node -p "require('./package.json').version")
+          if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            refuse "v$version is already stable. Bump the version on develop first."
+          fi

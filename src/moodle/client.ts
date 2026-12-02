@@ -6,6 +6,7 @@ import { buildMoodleParams, type MoodleParams } from "./params.js";
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const DOWNLOAD_TIMEOUT_MS = 60_000;
+const UPLOAD_TIMEOUT_MS = 120_000;
 const TOKEN_TTL_MS = 8 * 60 * 60 * 1000; // 8h — see issue #13
 
 interface MoodleError {
@@ -49,10 +50,15 @@ async function fetchRetrying(url: URL, init: () => RequestInit): Promise<Respons
   }
 }
 
-async function fetchWithTimeout(url: URL): Promise<unknown> {
+// In the body, never the URL: URLs end up in server logs, and recent Moodles refuse passwords there.
+async function postForm(path: string, params: Record<string, string>): Promise<unknown> {
   let res: Response;
   try {
-    res = await fetchRetrying(url, () => ({ method: "POST", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }));
+    res = await fetchRetrying(new URL(`${getMoodleUrl()}${path}`), () => ({
+      method: "POST",
+      body: new URLSearchParams(params),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    }));
   } catch (err) {
     if (err instanceof Error && err.name === "TimeoutError") {
       throw new Error(
@@ -119,12 +125,11 @@ async function fetchToken(): Promise<string> {
     return cachedToken as string;
   }
 
-  const url = new URL(`${getMoodleUrl()}/login/token.php`);
-  url.searchParams.set("username", username);
-  url.searchParams.set("password", password);
-  url.searchParams.set("service", getService());
-
-  const body = (await fetchWithTimeout(url)) as { error?: string; errorcode?: string; token?: string };
+  const body = (await postForm("/login/token.php", { username, password, service: getService() })) as {
+    error?: string;
+    errorcode?: string;
+    token?: string;
+  };
 
   if (body.error) {
     throw new Error(
@@ -146,15 +151,13 @@ export async function callMoodleFunction<T = unknown>(
 ): Promise<T> {
   const token = await fetchToken();
 
-  const url = new URL(`${getMoodleUrl()}/webservice/rest/server.php`);
-  url.searchParams.set("wstoken", token);
-  url.searchParams.set("wsfunction", wsfunction);
-  url.searchParams.set("moodlewsrestformat", "json");
-  for (const [key, value] of Object.entries(buildMoodleParams(params))) {
-    url.searchParams.set(key, value);
-  }
-
-  const body = await fetchWithTimeout(url);
+  const body = await postForm("/webservice/rest/server.php", {
+    ...buildMoodleParams(params),
+    wstoken: token,
+    wsfunction,
+    moodlewsrestformat: "json",
+    moodlewssettingfilter: "1", // apply the site's text filters, like the app: multi-language names come in one language
+  });
 
   if (isMoodleError(body)) {
     if (!isRetry && TOKEN_ERROR_CODES.has(body.errorcode)) {
@@ -166,6 +169,30 @@ export async function callMoodleFunction<T = unknown>(
   }
 
   return body as T;
+}
+
+/**
+ * Uploads a file to the user's private upload area, where nobody else sees it, and returns the area's
+ * id: 0 makes a new one. It only becomes part of something when a later call uses that id.
+ */
+export async function uploadDraftFile(name: string, bytes: Uint8Array, filepath = "/", itemid = 0): Promise<number> {
+  const form = new FormData();
+  form.set("token", await fetchToken());
+  form.set("filepath", filepath);
+  form.set("itemid", String(itemid));
+  form.set("file", new Blob([new Uint8Array(bytes)]), name);
+  const res = await fetch(`${getMoodleUrl()}/webservice/upload.php`, {
+    method: "POST",
+    body: form,
+    signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+  });
+  const body = (await res.json()) as { error?: string } | Array<{ itemid?: number; error?: string }>;
+  const uploaded = Array.isArray(body) ? body[0] : undefined;
+  if (!uploaded?.itemid) {
+    const reason = uploaded?.error ?? (Array.isArray(body) ? "no file received" : body.error);
+    throw new Error(`Moodle refused the upload of ${name}: ${reason}`);
+  }
+  return uploaded.itemid;
 }
 
 export interface MoodleFile {
@@ -258,4 +285,9 @@ export async function getCurrentCourses(): Promise<Array<z.infer<typeof CourseSc
 /** Clears the in-memory session (token + userid cache). Used by moodle_logout. */
 export function resetSession(): void {
   clearCachedToken();
+}
+
+/** The courses a tool was asked about, or this semester's. */
+export async function resolveCourseIds(courseids?: number[]): Promise<number[]> {
+  return courseids?.length ? courseids : (await getCurrentCourses()).map((c) => c.id);
 }

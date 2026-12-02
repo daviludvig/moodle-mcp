@@ -6,7 +6,7 @@ describe("buildMoodleParams", () => {
     expect(buildMoodleParams({ courseid: 1809, name: "test", active: true })).toEqual({
       courseid: "1809",
       name: "test",
-      active: "true",
+      active: "1",
     });
   });
 

@@ -15,7 +15,8 @@ function flatten(prefix: string, value: MoodleParamValue, out: Record<string, st
   } else if (typeof value === "object" && value !== null) {
     for (const [key, item] of Object.entries(value)) flatten(`${prefix}[${key}]`, item, out);
   } else {
-    out[prefix] = String(value);
+    // Moodle's PARAM_BOOL rejects "true"/"false".
+    out[prefix] = String(typeof value === "boolean" ? Number(value) : value);
   }
 }
 

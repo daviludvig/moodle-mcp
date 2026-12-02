@@ -19,9 +19,21 @@ describe("requireEnv", () => {
 });
 
 describe("getMoodleUrl", () => {
-  it("strips trailing slashes", () => {
-    process.env.MOODLE_URL = "https://moodle.example.edu///";
-    expect(getMoodleUrl()).toBe("https://moodle.example.edu");
+  it.each([
+    ["https://moodle.example.edu", "https://moodle.example.edu"],
+    ["https://moodle.example.edu///", "https://moodle.example.edu"],
+    ["moodle.example.edu", "https://moodle.example.edu"],
+    ["https://moodle.example.edu/login/index.php", "https://moodle.example.edu"],
+    ["https://moodle.example.edu/my/", "https://moodle.example.edu"],
+    ["https://moodle.example.edu/course/view.php?id=12#section-3", "https://moodle.example.edu"],
+    ["https://example.edu/moodle", "https://example.edu/moodle"],
+    ["https://example.edu/moodle/my/courses.php", "https://example.edu/moodle"],
+    ["https://example.edu/mycampus/", "https://example.edu/mycampus"],
+    ["https://moodle.example.edu/?redirect=0", "https://moodle.example.edu"],
+    ["http://localhost:8080/moodle/", "http://localhost:8080/moodle"],
+  ])("%s", (given, expected) => {
+    process.env.MOODLE_URL = given;
+    expect(getMoodleUrl()).toBe(expected);
   });
 });
 

@@ -11,7 +11,7 @@ export default tseslint.config(
     // Plain Node scripts (e2e harness).
     files: ["e2e/**/*.mjs"],
     languageOptions: {
-      globals: { process: "readonly", console: "readonly", Buffer: "readonly", URL: "readonly", setTimeout: "readonly", fetch: "readonly", WebSocket: "readonly" },
+      globals: { process: "readonly", console: "readonly", Buffer: "readonly", URL: "readonly", URLSearchParams: "readonly", setTimeout: "readonly", fetch: "readonly", WebSocket: "readonly" },
     },
   },
   {

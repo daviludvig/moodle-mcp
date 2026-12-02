@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
 
 concurrency: release
 
@@ -17,15 +18,25 @@ jobs:
   release:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.publish.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Publish the version
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Branch protection already refuses anything else; if it is ever lifted, still publish nothing.
+          from=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            -q '.[] | select(.merged_at and .base.ref == "main") | .head.ref')
+          case "$from" in
+            release/?*) ;;
+            *) echo "::error::This commit didn't come from a merged release/* PR: no version published."; exit 1 ;;
+          esac
           version=$(node -p "require('./package.json').version")
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             last=$(git tag -l "v$version-alpha.*" | sed 's/.*-alpha\.//' | sort -n | tail -1)
@@ -39,3 +50,30 @@ jobs:
             git push -f origin stable
           fi
           echo "Published $tag" >> "$GITHUB_STEP_SUMMARY"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  # Stable versions as `latest`, alphas as `alpha`. There is no npm token to store: npm trusts this
+  # workflow (CONTRIBUTING.md, "Publishing to npm"). Off until the NPM_PUBLISH variable is "true".
+  npm:
+    needs: release
+    if: vars.NPM_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - name: Publish
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          npm version "${TAG#v}" --no-git-tag-version --allow-same-version
+          case "$TAG" in
+            *-alpha.*) npm publish --tag alpha ;;
+            *) npm publish --tag latest ;;
+          esac

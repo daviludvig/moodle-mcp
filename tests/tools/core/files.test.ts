@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  excerptAround,
   fileNameFromUrl,
   mapWithin,
-  matchedTerms,
-  parseQuery,
+  parsePageRange,
   searchableFiles,
   searchCourseContents,
   searchDiscussions,
@@ -115,35 +113,16 @@ describe("searchDiscussions", () => {
   });
 });
 
-describe("excerptAround", () => {
-  it("cuts around the first matching word and marks the cuts", () => {
-    const text = `${"a".repeat(200)} alvo ${"b".repeat(200)}`;
-    const excerpt = excerptAround(text, ["alvo"]);
-    expect(excerpt.startsWith("...")).toBe(true);
-    expect(excerpt.endsWith("...")).toBe(true);
-    expect(excerpt).toContain("alvo");
+describe("parsePageRange", () => {
+  it("reads a range, a single page or nothing", () => {
+    expect(parsePageRange("120-160")).toEqual({ from: 120, to: 160 });
+    expect(parsePageRange("7")).toEqual({ from: 7, to: 7 });
+    expect(parsePageRange()).toEqual({ from: 1, to: Infinity });
   });
 
-  it("keeps short texts whole", () => {
-    expect(excerptAround("Prova  na\nsexta", ["prova"])).toBe("Prova na sexta");
-  });
-});
-
-describe("parseQuery and matchedTerms", () => {
-  it("splits alternatives on | and normalizes case and accents", () => {
-    expect(parseQuery("Média Final | final grade |  ")).toEqual([["media", "final"], ["final", "grade"]]);
-  });
-
-  it("matches when every word of some alternative starts a word of the text", () => {
-    const alternatives = parseQuery("media final | final grade");
-    expect(matchedTerms("A média final das provas", alternatives)).toEqual(["media", "final"]);
-    expect(matchedTerms("Your final grade is", alternatives)).toEqual(["final", "grade"]);
-    expect(matchedTerms("multimedia, finalmente", alternatives)).toBeUndefined();
-    expect(matchedTerms("As provas", parseQuery("prova"))).toEqual(["prova"]);
-  });
-
-  it("treats regex characters in a query literally", () => {
-    expect(matchedTerms("nota (P1+P2)/2", parseQuery("(p1+p2)/2"))).toEqual(["(p1+p2)/2"]);
+  it("rejects page 0 and backwards ranges", () => {
+    expect(() => parsePageRange("0-3")).toThrow("Invalid page range");
+    expect(() => parsePageRange("9-3")).toThrow("Invalid page range");
   });
 });
 

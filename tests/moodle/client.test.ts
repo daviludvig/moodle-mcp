@@ -16,6 +16,8 @@ import {
   getEnrolledCourses,
   isCurrentCourse,
   resetSession,
+  resolveCourseIds,
+  uploadDraftFile,
 } from "../../src/moodle/client.js";
 
 let storePath: string;
@@ -62,6 +64,8 @@ afterEach(() => {
   resetSession();
 });
 
+const sentParams = (call: number) => (fetchMock.mock.calls[call]?.[1] as RequestInit).body as URLSearchParams;
+
 describe("callMoodleFunction", () => {
   it("uses MOODLE_TOKEN directly without hitting login/token.php", async () => {
     process.env.MOODLE_TOKEN = "env-token";
@@ -71,8 +75,8 @@ describe("callMoodleFunction", () => {
 
     expect(result).toEqual({ ok: true });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const calledUrl = fetchMock.mock.calls[0]?.[0] as URL;
-    expect(calledUrl.searchParams.get("wstoken")).toBe("env-token");
+    expect(sentParams(0).get("wstoken")).toBe("env-token");
+    expect((fetchMock.mock.calls[0]?.[0] as URL).search).toBe(""); // URLs end up in server logs
   });
 
   it("falls back to username/password login when no token is cached or stored", async () => {
@@ -88,7 +92,8 @@ describe("callMoodleFunction", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const loginUrl = fetchMock.mock.calls[0]?.[0] as URL;
     expect(loginUrl.pathname).toContain("login/token.php");
-    expect(loginUrl.searchParams.get("username")).toBe("student");
+    expect(loginUrl.search).toBe("");
+    expect(Object.fromEntries(sentParams(0))).toMatchObject({ username: "student", password: "secret" });
   });
 
   it("reuses a token fetched via username/password across calls instead of logging in again", async () => {
@@ -123,8 +128,7 @@ describe("callMoodleFunction", () => {
 
     expect(result).toEqual({ ok: true });
     expect(startBrowserLoginMock).toHaveBeenCalledTimes(1);
-    const secondCallUrl = fetchMock.mock.calls[1]?.[0] as URL;
-    expect(secondCallUrl.searchParams.get("wstoken")).toBe("renewed-token");
+    expect(sentParams(1).get("wstoken")).toBe("renewed-token");
   });
 
   it("opens the browser login on first use when nothing is saved", async () => {
@@ -134,7 +138,7 @@ describe("callMoodleFunction", () => {
     await callMoodleFunction("core_webservice_get_site_info");
 
     expect(startBrowserLoginMock).toHaveBeenCalledTimes(1);
-    expect((fetchMock.mock.calls[0]?.[0] as URL).searchParams.get("wstoken")).toBe("browser-token");
+    expect(sentParams(0).get("wstoken")).toBe("browser-token");
   });
 
   it("shares one browser login between concurrent calls", async () => {
@@ -301,5 +305,55 @@ describe("isCurrentCourse", () => {
   it("drops ended and future courses", () => {
     expect(isCurrentCourse({ startdate: now - 100, enddate: now - 1 }, now)).toBe(false);
     expect(isCurrentCourse({ startdate: now + 100, enddate: now + 200 }, now)).toBe(false);
+  });
+});
+
+describe("uploadDraftFile", () => {
+  beforeEach(() => {
+    process.env.MOODLE_TOKEN = "token";
+  });
+
+  it("sends the file in the request body and returns the upload area's id", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse([{ itemid: 55, filename: "a.txt" }]));
+
+    expect(await uploadDraftFile("a.txt", new TextEncoder().encode("hi"), "/sub/", 55)).toBe(55);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://moodle.example.edu/webservice/upload.php"); // no token in the URL
+    const form = init.body as FormData;
+    expect([form.get("token"), form.get("filepath"), form.get("itemid")]).toEqual(["token", "/sub/", "55"]);
+    expect(await (form.get("file") as File).text()).toBe("hi");
+  });
+
+  it.each([
+    ["the site refuses uploads", { error: "Web service file upload must be enabled", errorcode: "x" }, /must be enabled/],
+    ["the file is too big for the site", [{ filename: "a.txt", errortype: "fileoversized", error: "Too big" }], /a\.txt: Too big/],
+    ["nothing arrived", [], /no file received/],
+  ])("says why when %s", async (_name, body, message) => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(body));
+    await expect(uploadDraftFile("a.txt", new Uint8Array(1))).rejects.toThrow(message);
+  });
+});
+
+describe("resolveCourseIds", () => {
+  const day = 86400;
+  const now = Math.floor(Date.now() / 1000);
+  const courses = (...list: object[]) =>
+    fetchMock.mockResolvedValueOnce(jsonResponse({ userid: 1 })).mockResolvedValueOnce(jsonResponse(list));
+  beforeEach(() => {
+    process.env.MOODLE_TOKEN = "token";
+  });
+
+  it("uses the ids it was given without asking Moodle", async () => {
+    expect(await resolveCourseIds([3, 4])).toEqual([3, 4]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("falls back to this semester's courses, or to all of them between semesters", async () => {
+    courses({ id: 1, startdate: now - 400 * day, enddate: 0 }, { id: 2, startdate: now - 30 * day, enddate: 0 });
+    expect(await resolveCourseIds([])).toEqual([2]);
+    resetSession();
+    courses({ id: 1, startdate: now - 400 * day, enddate: 0 });
+    expect(await resolveCourseIds()).toEqual([1]);
   });
 });

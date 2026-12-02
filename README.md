@@ -6,6 +6,15 @@ Ask your AI about your Moodle: deadlines, grades, announcements, and what's insi
 ![Windows | macOS | Linux](https://img.shields.io/badge/works%20on-Windows%20%7C%20macOS%20%7C%20Linux-informational)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+## Why this one
+
+- **No token to copy.** Log in on your university's own page, in your own browser, single sign-on included. When the login expires, it opens again by itself.
+- **It reads the material, not just the file names.** It searches inside PDFs, slides, Word files and forum replies, in all your courses at once.
+- **Any language.** Portuguese, Russian, Arabic, Chinese, Japanese, Hindi: nothing in it depends on the words of one language.
+- **Windows, macOS and Linux**, with the whole login tested on the three at every change.
+
+There are [other Moodle servers](docs/compare.md), and some fit other needs better.
+
 ## Install
 
 **1.** With [Node.js](https://nodejs.org) 20 or newer, run:
@@ -40,10 +49,11 @@ Claude Desktop, VS Code, Cursor or another app: [see here](docs/help.md#claude-d
 - *"How is the final grade computed in Computer Networks?"*
 - *"Which slides explain interpolation?"*
 - *"What's my attendance in each course?"*
-- *"Find the exam dates in the syllabus and add them to my Google Calendar."*
+- *"Find the exam dates in the syllabus and add them to my Google Calendar (or Outlook)."*
+- *"Save report.pdf as a draft in the Software Engineering assignment."*
 - *"Download every file from Operating Systems."*
 
-It only reads your Moodle. The one exception is marking your attendance, and only when you ask.
+It only reads your Moodle, with two exceptions, and only when you ask: marking your attendance and saving a file as an assignment draft. It never hands in your work.
 
 ## More
 

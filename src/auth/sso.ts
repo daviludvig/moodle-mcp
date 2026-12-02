@@ -2,28 +2,33 @@ import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { getMoodleUrl, getService, getUrlScheme, projectRoot } from "../env.js";
+import { CALLBACK_PATH, getMoodleUrl, getService, getUrlScheme, projectRoot, userDir } from "../env.js";
 import { parseCallback, validateSignature } from "./ssoProtocol.js";
 import { saveToken } from "./secretStore.js";
 
-export const CALLBACK_PATH = path.join(projectRoot, ".sso-callback.json");
 const POLL_INTERVAL_MS = 1000;
 const TIMEOUT_MS = 3 * 60 * 1000; // 3 minutes for the user to log in in the browser
 
-function registerWindows(scheme: string, handlerPath: string): void {
-  const vbsPath = path.join(projectRoot, "dist", "auth", "sso-launcher.vbs");
-
+/** Contents of the .vbs that runs the Node handler with the URL. */
+export function windowsLauncher(nodePath: string, handlerPath: string): Buffer {
   // wscript.exe running a .vbs that calls WScript.Shell.Run with a hidden
   // window (style 0) is the standard Windows way to launch a console app
   // (node.exe) without flashing a terminal window.
   const vbsContent = [
     'Set objShell = CreateObject("WScript.Shell")',
-    `nodePath = "${process.execPath}"`,
+    `nodePath = "${nodePath}"`,
     `scriptPath = "${handlerPath}"`,
     "url = WScript.Arguments(0)",
     'objShell.Run """" & nodePath & """ """ & scriptPath & """ """ & url & """", 0, False',
   ].join("\r\n");
-  fs.writeFileSync(vbsPath, vbsContent, "utf-8");
+  // UTF-16 with its byte order mark: wscript reads UTF-8 as ANSI, which breaks paths like C:\Users\João.
+  return Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(vbsContent, "utf16le")]);
+}
+
+function registerWindows(scheme: string, handlerPath: string): void {
+  const vbsPath = path.join(userDir, "login-launcher.vbs");
+  fs.mkdirSync(userDir, { recursive: true });
+  fs.writeFileSync(vbsPath, windowsLauncher(process.execPath, handlerPath));
 
   const command = `wscript.exe "${vbsPath}" "%1"`;
 

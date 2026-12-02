@@ -1,6 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { callMoodleFunction } from "../../moodle/client.js";
+import { json, LIST_TEXT, pick, READ_ONLY } from "../result.js";
+
+const EVENT_FIELDS = "id name activityname activitystr modulename instance eventtype timesort overdue description location url".split(" ");
 
 export function registerCalendarTools(server: McpServer): void {
   server.registerTool(
@@ -10,6 +13,7 @@ export function registerCalendarTools(server: McpServer): void {
       description:
         "Returns upcoming calendar events (exams, due dates, special classes) across all enrolled " +
         "courses, sorted by time.",
+      annotations: READ_ONLY,
       inputSchema: {
         timestart: z
           .number()
@@ -20,12 +24,12 @@ export function registerCalendarTools(server: McpServer): void {
       },
     },
     async ({ timestart, timeend, limit }) => {
-      const result = await callMoodleFunction("core_calendar_get_action_events_by_timesort", {
-        timesortfrom: timestart,
+      const { events } = await callMoodleFunction<{ events: Array<{ course?: object }> }>("core_calendar_get_action_events_by_timesort", {
+        timesortfrom: timestart ?? Math.floor(Date.now() / 1000),
         timesortto: timeend,
         limitnum: limit ?? 20,
       });
-      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+      return json(events.map((e) => ({ ...pick(e, EVENT_FIELDS), course: e.course && pick(e.course, ["id", "fullname"]) })), LIST_TEXT);
     }
   );
 }

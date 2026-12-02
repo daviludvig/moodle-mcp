@@ -1,13 +1,12 @@
 {
-  "name": "moodle-mcp",
-  "version": "0.3.0",
-  "description": "Use your Moodle from Claude: courses, grades, deadlines, PDFs and activities. Log in through your browser (works with SSO/CAS), no tokens to copy.",
+  "name": "@daviludvig/moodle-mcp",
+  "version": "0.4.0",
+  "description": "Ask your AI assistant about your Moodle: deadlines, grades, course files and forums. Log in through your browser, no tokens to copy.",
   "keywords": [
     "moodle",
     "mcp",
     "mcp-server",
     "model-context-protocol",
-    "claude",
     "lms",
     "education",
     "students",
@@ -28,11 +27,14 @@
   "files": [
     "dist"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node -e \"fs.cpSync('node_modules/pdfjs-dist/cmaps','dist/cmaps',{recursive:true})\"",
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
     "login": "node dist/cli/login.js",
@@ -40,10 +42,12 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "prepare": "npm run build",
-    "e2e:linux": "node e2e/run-linux-docker.mjs"
+    "e2e:linux": "node e2e/run-linux-docker.mjs",
+    "e2e:demo": "node e2e/demo-tools.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "chardet": "^2.2.0",
     "dotenv": "^17.4.2",
     "unpdf": "^2.2.3",
     "zod": "^4.6.7"
@@ -53,6 +57,7 @@
     "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^10.16.0",
+    "pdfjs-dist": "^6.5.438",
     "tsx": "^4.23.15",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.74.0",

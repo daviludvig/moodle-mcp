@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { callMoodleFunction, getEnrolledCourses } from "../../moodle/client.js";
+import { callMoodleFunction, resolveCourseIds } from "../../moodle/client.js";
+import { json, LIST_TEXT, READ_ONLY } from "../result.js";
 
 export function registerGlossaryTools(server: McpServer): void {
   server.registerTool(
@@ -8,21 +9,18 @@ export function registerGlossaryTools(server: McpServer): void {
     {
       title: "List course glossaries",
       description: "Returns the Glossary activities (term/definition entries) in the given courses.",
+      annotations: READ_ONLY,
       inputSchema: {
         courseids: z
           .array(z.number())
           .optional()
-          .describe("List of course IDs. Omit for all enrolled courses."),
+          .describe("List of course IDs. Omit for this semester's courses."),
       },
     },
     async ({ courseids }) => {
-      let ids = courseids;
-      if (!ids || ids.length === 0) {
-        const courses = await getEnrolledCourses();
-        ids = courses.map((c) => c.id);
-      }
+      const ids = await resolveCourseIds(courseids);
       const result = await callMoodleFunction("mod_glossary_get_glossaries_by_courses", { courseids: ids });
-      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+      return json(result, LIST_TEXT);
     }
   );
 
@@ -33,13 +31,13 @@ export function registerGlossaryTools(server: McpServer): void {
       description:
         "Searches for a term within a specific glossary (obtained via moodle_get_glossaries). " +
         "A narrower substitute for general content search, which this Moodle instance doesn't have enabled.",
+      annotations: READ_ONLY,
       inputSchema: {
         glossaryid: z.number().describe("Glossary ID"),
         query: z.string().describe("Search term"),
       },
     },
     async ({ glossaryid, query }) => {
-      // Not verified live: no course in the test account uses a Glossary activity.
       const result = await callMoodleFunction("mod_glossary_get_entries_by_search", {
         id: glossaryid,
         query,
@@ -49,7 +47,7 @@ export function registerGlossaryTools(server: McpServer): void {
         from: 0,
         limit: 20,
       });
-      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
+      return json(result);
     }
   );
 }
