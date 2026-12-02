@@ -1,6 +1,6 @@
 {
   "name": "@daviludvig/moodle-mcp",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Ask your AI assistant about your Moodle: deadlines, grades, course files and forums. Log in through your browser, no tokens to copy.",
   "keywords": [
     "moodle",

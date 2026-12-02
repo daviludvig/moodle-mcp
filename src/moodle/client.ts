@@ -6,6 +6,7 @@ import { buildMoodleParams, type MoodleParams } from "./params.js";
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const DOWNLOAD_TIMEOUT_MS = 60_000;
+const UPLOAD_TIMEOUT_MS = 120_000;
 const TOKEN_TTL_MS = 8 * 60 * 60 * 1000; // 8h — see issue #13
 
 interface MoodleError {
@@ -168,6 +169,30 @@ export async function callMoodleFunction<T = unknown>(
   }
 
   return body as T;
+}
+
+/**
+ * Uploads a file to the user's private upload area, where nobody else sees it, and returns the area's
+ * id: 0 makes a new one. It only becomes part of something when a later call uses that id.
+ */
+export async function uploadDraftFile(name: string, bytes: Uint8Array, filepath = "/", itemid = 0): Promise<number> {
+  const form = new FormData();
+  form.set("token", await fetchToken());
+  form.set("filepath", filepath);
+  form.set("itemid", String(itemid));
+  form.set("file", new Blob([new Uint8Array(bytes)]), name);
+  const res = await fetch(`${getMoodleUrl()}/webservice/upload.php`, {
+    method: "POST",
+    body: form,
+    signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
+  });
+  const body = (await res.json()) as { error?: string } | Array<{ itemid?: number; error?: string }>;
+  const uploaded = Array.isArray(body) ? body[0] : undefined;
+  if (!uploaded?.itemid) {
+    const reason = uploaded?.error ?? (Array.isArray(body) ? "no file received" : body.error);
+    throw new Error(`Moodle refused the upload of ${name}: ${reason}`);
+  }
+  return uploaded.itemid;
 }
 
 export interface MoodleFile {

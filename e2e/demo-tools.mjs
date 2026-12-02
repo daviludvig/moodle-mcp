@@ -29,7 +29,7 @@ await client.connect(
 );
 
 // Not called: they log in or out, or write.
-const SKIPPED = new Set(["moodle_login", "moodle_logout", "moodle_mark_attendance"]);
+const SKIPPED = new Set(["moodle_login", "moodle_logout", "moodle_mark_attendance", "moodle_save_submission_draft"]);
 // What the demo refuses, with the reason. Anything else that fails is a bug.
 const EXPECTED = [
   [/nopermission|nopermissiontoview|notingroup/i, "the teacher doesn't show this to students"],
