@@ -11,7 +11,7 @@ import {
   getCurrentCourses,
   getEnrolledCourses,
 } from "../../moodle/client.js";
-import { documentKind, documentPages, pdfPages } from "../../moodle/documents.js";
+import { documentKind, documentPages, pdfPages, type DocumentKind } from "../../moodle/documents.js";
 import { excerptAround, findMatch, normalizeForSearch, parseQuery } from "../../moodle/search.js";
 import { htmlToText, safeFileName } from "../../moodle/text.js";
 import { extractModuleFiles, type CourseSection } from "./courses.js";
@@ -44,6 +44,9 @@ function truncate(text: string): string {
     : text;
 }
 
+/** What a document's parts are called; the others are one text. */
+const UNITS: Partial<Record<DocumentKind, string>> = { pdf: "Page", pptx: "Slide", ppt: "Slide", odp: "Slide", zip: "File" };
+
 /** "120-160" or "120" → the first and last page; the whole document when omitted. */
 export function parsePageRange(range?: string): { from: number; to: number } {
   if (!range) return { from: 1, to: Infinity };
@@ -70,11 +73,12 @@ async function readFileContent(fileurl: string, range?: string): Promise<Content
   // Page and Book chapters come as index.html with no reliable content type, hence the name too.
   const kind = documentKind(contentType, name);
   if (kind) {
-    if (kind !== "pdf" && kind !== "pptx") {
+    const unit = UNITS[kind];
+    if (!unit) {
       const [text] = await documentPages(kind, bytes);
-      return [{ type: "text", text: `${name}\n${saved}\n\n${truncate(text)}` }];
+      const body = text.trim() ? truncate(text) : "No text found in it: it may only have pictures or equations. Open the saved file.";
+      return [{ type: "text", text: `${name}\n${saved}\n\n${body}` }];
     }
-    const unit = kind === "pdf" ? "Page" : "Slide";
     const { from, to } = parsePageRange(range);
     let pages: string[];
     let total: number;
@@ -237,7 +241,7 @@ export interface FileHit {
   item: string;
   filename: string;
   url: string;
-  /** Page (PDF) or slide (PowerPoint) number; absent for single-page documents. */
+  /** Page (PDF), slide or file (zip) number; absent for single-page documents. */
   page?: number;
   /** The words appear together, as typed: these hits are listed first. */
   exact?: boolean;
@@ -313,7 +317,7 @@ export function searchableFiles(course: { id: number; fullname: string }, sectio
 
 /** The text of a file, page by page, from the cache when it hasn't changed since; normalizing a book takes a while too. */
 function filePages(file: SearchableFile): Promise<{ pages: string[]; normalized: string[] }> {
-  return cached(`file3|${file.url}|${file.timemodified ?? ""}`, async () => {
+  return cached(`file4|${file.url}|${file.timemodified ?? ""}`, async () => {
     const { bytes, contentType } = await downloadMoodleFile(file.url);
     const kind = documentKind(contentType, file.filename);
     const pages = kind ? await documentPages(kind, bytes) : [];
@@ -404,8 +408,8 @@ export function registerFileTools(server: McpServer): void {
       title: "Read a course file (PDF, text, image)",
       description:
         "Downloads a file from Moodle and returns its contents: the text of a PDF (page by page), " +
-        "the text of HTML/plain-text/CSV files, or the image itself. Other formats (Word, PowerPoint, " +
-        "zip) are saved locally and the path is returned. Get file URLs from moodle_get_module_files, " +
+        "PowerPoint, Word, OpenDocument, notebook, code or text file, of the files inside a zip, or the " +
+        "image itself. Other formats are saved locally and the path is returned. Get file URLs from moodle_get_module_files, " +
         "moodle_search_materials or moodle_get_course_contents.",
       annotations: READ_ONLY,
       inputSchema: {
@@ -414,7 +418,7 @@ export function registerFileTools(server: McpServer): void {
           .string()
           .regex(/^\d+(-\d+)?$/)
           .optional()
-          .describe("Pages of a PDF or slides of a PowerPoint to read, e.g. '120-160' or '12'. Omit to start at the first."),
+          .describe("Pages of a PDF, slides of a presentation or files of a zip to read, e.g. '120-160' or '12'. Omit to start at the first."),
       },
     },
     async ({ fileurl, pages }) => ({ content: await readFileContent(fileurl, pages) })
@@ -484,7 +488,7 @@ export function registerFileTools(server: McpServer): void {
         "Finds course items (files, pages, assignments, links, any activity) whose section, name, " +
         "description or file names contain the words, and forum posts (announcements and replies " +
         "included) that contain them, with an excerpt. With search_inside_files it also searches the " +
-        "text inside PDFs, slides (pptx), Word files and pages, returning the file and page. Ignores " +
+        "text inside PDFs, slides, Word files, code, zip archives and pages, returning the file and page. Ignores " +
         "case and accents. Write the words in the language of the course. Separate alternatives with |, " +
         "such as synonyms or other languages: 'final grade | average | nota final'. In languages written " +
         "without spaces, put one between separate words. Searches this semester's courses unless " +
