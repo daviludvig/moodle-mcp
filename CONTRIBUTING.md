@@ -162,6 +162,30 @@ function exported from the same file and add a unit test for it under
 `isPendingSubmission` in `src/tools/core/assignments.ts` for the pattern. Thin
 tools that just forward Moodle's JSON response don't need tests of their own.
 
+## Google Calendar
+
+`moodle_add_to_google_calendar` logs in to Google in the browser (OAuth for desktop apps:
+PKCE, answer on `127.0.0.1`) and saves the login next to the Moodle token
+(`src/google/`). It only asks for `calendar.app.created`: it can make a "Moodle" calendar
+and edit it, but not see the user's other calendars.
+
+Users configure nothing, but the project needs **one** OAuth client, which identifies the
+app to Google. Without it the tool isn't registered. To create it, once, in the
+[Google Cloud console](https://console.cloud.google.com):
+
+1. Create a project and enable the **Google Calendar API**.
+2. Under **Google Auth Platform**, set the audience to **External**, add the
+   `calendar.app.created` scope, and publish the app (**In production**). While it is in
+   testing, only listed test users can log in, and each login expires after 7 days.
+3. Under **Clients**, create one of type **Desktop app**.
+4. Try it with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in your `.env`. To ship it,
+   fill in `CLIENT_ID` and `CLIENT_SECRET` in `src/google/auth.ts`. Google treats a desktop
+   client's secret as public, since anyone can read it from the installed app.
+
+If Google classifies the scope as sensitive, users see an "unverified app" warning, and the
+project is [limited to 100 users](https://support.google.com/cloud/answer/7454865) until
+Google verifies it.
+
 ## Adding a guided workflow
 
 Workflows live in [`src/prompts.ts`](src/prompts.ts). A workflow is a prompt
