@@ -69,6 +69,8 @@ To update, run the install command again. To uninstall: `npm uninstall -g moodle
 - *"Where did the teacher explain interpolation?"* (searches inside PDFs, slides, Word files and forum replies)
 - *"Read the statement of the next assignment in Software Engineering and make me a checklist."*
 - *"What's my attendance in each course? Am I close to the limit?"*
+- *"Put my Moodle deadlines in my Google Calendar."* (Google Calendar opens and you click **Add**; it stays updated)
+- *"Find the exam dates in the syllabus and add them to my Google Calendar."* (each exam opens filled in and you click **Save**)
 - *"Download every file from Operating Systems to my computer."*
 
 Apps that support MCP prompts also get ready-made workflows (in Claude Code, type `/`): `mcp__moodle__weekly_plan`, `whats_new`, `course_briefing`, `study_guide`, `assignment_help` and `grade_check`.
@@ -81,7 +83,7 @@ Apps that support MCP prompts also get ready-made workflows (in Claude Code, typ
 | **Start here** | `moodle_get_overview`: this semester's courses, pending work, deadlines, recent announcements and unread counts, in one call |
 | **Material** | `moodle_search_materials` (item names, forum posts and replies, and the text inside PDFs, slides and Word files; any language, ignoring accents), `moodle_read_activity` (Page, Book, Label, File, Folder, URL, Assignment), `moodle_read_file` (PDF, PowerPoint and Word text by page or slide, text, images), `moodle_download_course_files` |
 | **Courses** | `moodle_list_courses`, `moodle_get_course_info` (teachers, syllabus), `moodle_get_course_contents` (the course page as an outline), `moodle_get_module_files`, `moodle_get_course_updates` |
-| **Deadlines** | `moodle_get_pending_submissions`, `moodle_get_assignments`, `moodle_get_submission_status` (grade and feedback), `moodle_get_calendar_events`, `moodle_get_course_timeline`, `moodle_get_recent_items` |
+| **Deadlines** | `moodle_get_pending_submissions`, `moodle_get_assignments`, `moodle_get_submission_status` (grade and feedback), `moodle_get_calendar_events`, `moodle_add_to_google_calendar`, `moodle_get_course_timeline`, `moodle_get_recent_items` |
 | **Grades** | `moodle_get_grades`, `moodle_get_course_completion`, `moodle_get_activities_completion`, `moodle_get_badges` |
 | **Messages** | `moodle_get_announcements`, `moodle_get_forums`, `moodle_get_forum_discussions`, `moodle_get_forum_posts`, `moodle_get_messages`, `moodle_get_conversation_messages`, `moodle_get_notifications`, `moodle_get_course_groups` |
 | **Quizzes** | `moodle_get_quizzes`, `moodle_get_quiz_attempts`, `moodle_get_quiz_attempt_review` |
@@ -113,6 +115,7 @@ Every change is tested on all three systems, with a real browser (Edge, Chrome, 
 
 - Your password never passes through this tool: you type it on your Moodle's own page.
 - The login token stays on your computer. On Windows it is encrypted for your account (DPAPI, `%APPDATA%\moodle-mcp\token.dat`). On macOS and Linux it is in `~/.config/moodle-mcp/token`, readable only by you.
+- Adding your Moodle calendar to Google Calendar gives Google a private link to read it. This tool never gets access to your Google account. To undo it, remove the calendar in Google Calendar's settings.
 - Login replies are signature-checked, and files are downloaded only from your own Moodle.
 - To remove everything: run `moodle_logout`, uninstall, then delete the login link handler. On Windows, run `reg delete HKCU\Software\Classes\moodlemcp /f`. On macOS, delete `~/Library/Application Support/moodle-mcp`. On Linux, delete `~/.local/share/moodle-mcp` and `~/.local/share/applications/moodlemcp-handler.desktop`.
 </details>
