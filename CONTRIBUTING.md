@@ -102,16 +102,12 @@ can set it too.
 
 ## Publishing to npm
 
-`release.yml` can also publish each version to npm as `@daviludvig/moodle-mcp`, without a
-token: npm trusts the workflow itself. To turn it on, once:
-
-1. With an npm account named `daviludvig`: `npm login`, then `npm publish` from `main`. npm
-   only lets you configure a package that already exists.
-2. On npmjs.com, in the package's settings, add a **trusted publisher**: GitHub Actions,
-   repository `daviludvig/moodle-mcp`, workflow `release.yml`.
-3. `gh variable set NPM_PUBLISH --body true`
-
-Then change the README's install line to `npm install -g @daviludvig/moodle-mcp`.
+`release.yml` publishes each version to npm as
+[`@daviludvig/moodle-mcp`](https://www.npmjs.com/package/@daviludvig/moodle-mcp): the same
+file it attached to the GitHub release, stable ones as `latest` and alphas as `alpha`. No
+token is stored: npm trusts the workflow itself (the package's **Trusted Publisher** setting:
+this repository, `release.yml`, allowed to `npm publish`). The `NPM_PUBLISH` repository
+variable turns it on.
 
 ## Testing every tool
 

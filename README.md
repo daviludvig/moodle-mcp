@@ -20,7 +20,7 @@ There are [other Moodle servers](docs/compare.md), and some fit other needs bett
 **1.** With [Node.js](https://nodejs.org) 20 or newer, run:
 
 ```bash
-npm install -g https://github.com/daviludvig/moodle-mcp/releases/latest/download/moodle-mcp.tgz
+npm install -g @daviludvig/moodle-mcp
 ```
 
 **2.** Add it to your AI app, with your Moodle's address. On Windows, replace the final `moodle-mcp` with `cmd /c moodle-mcp`.
