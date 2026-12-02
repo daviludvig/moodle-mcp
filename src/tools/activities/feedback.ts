@@ -34,14 +34,13 @@ export function registerFeedbackTools(server: McpServer): void {
     {
       title: "Feedback response analysis",
       description:
-        "Returns the aggregate response analysis for a Feedback activity, if visible to students " +
-        "(obtained via moodle_get_feedbacks).",
+        "Returns the aggregate response analysis for a Feedback activity (obtained via moodle_get_feedbacks). " +
+        "Fails with 'nopermission' unless the teacher shows it to students and this student has answered.",
       inputSchema: {
         feedbackid: z.number().describe("Feedback activity ID"),
       },
     },
     async ({ feedbackid }) => {
-      // Not verified live: no course in the test account uses a Feedback activity.
       const result = await callMoodleFunction("mod_feedback_get_analysis", { feedbackid });
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     }

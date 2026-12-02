@@ -36,7 +36,6 @@ export function registerLessonTools(server: McpServer): void {
       },
     },
     async ({ lessonid }) => {
-      // Not verified live: no course in the test account uses a Lesson activity.
       const userid = await getCurrentUserId();
       const result = await callMoodleFunction("mod_lesson_get_user_grade", { lessonid, userid });
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };

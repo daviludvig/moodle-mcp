@@ -62,6 +62,8 @@ afterEach(() => {
   resetSession();
 });
 
+const sentParams = (call: number) => (fetchMock.mock.calls[call]?.[1] as RequestInit).body as URLSearchParams;
+
 describe("callMoodleFunction", () => {
   it("uses MOODLE_TOKEN directly without hitting login/token.php", async () => {
     process.env.MOODLE_TOKEN = "env-token";
@@ -71,8 +73,8 @@ describe("callMoodleFunction", () => {
 
     expect(result).toEqual({ ok: true });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const calledUrl = fetchMock.mock.calls[0]?.[0] as URL;
-    expect(calledUrl.searchParams.get("wstoken")).toBe("env-token");
+    expect(sentParams(0).get("wstoken")).toBe("env-token");
+    expect((fetchMock.mock.calls[0]?.[0] as URL).search).toBe(""); // URLs end up in server logs
   });
 
   it("falls back to username/password login when no token is cached or stored", async () => {
@@ -88,7 +90,8 @@ describe("callMoodleFunction", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const loginUrl = fetchMock.mock.calls[0]?.[0] as URL;
     expect(loginUrl.pathname).toContain("login/token.php");
-    expect(loginUrl.searchParams.get("username")).toBe("student");
+    expect(loginUrl.search).toBe("");
+    expect(Object.fromEntries(sentParams(0))).toMatchObject({ username: "student", password: "secret" });
   });
 
   it("reuses a token fetched via username/password across calls instead of logging in again", async () => {
@@ -123,8 +126,7 @@ describe("callMoodleFunction", () => {
 
     expect(result).toEqual({ ok: true });
     expect(startBrowserLoginMock).toHaveBeenCalledTimes(1);
-    const secondCallUrl = fetchMock.mock.calls[1]?.[0] as URL;
-    expect(secondCallUrl.searchParams.get("wstoken")).toBe("renewed-token");
+    expect(sentParams(1).get("wstoken")).toBe("renewed-token");
   });
 
   it("opens the browser login on first use when nothing is saved", async () => {
@@ -134,7 +136,7 @@ describe("callMoodleFunction", () => {
     await callMoodleFunction("core_webservice_get_site_info");
 
     expect(startBrowserLoginMock).toHaveBeenCalledTimes(1);
-    expect((fetchMock.mock.calls[0]?.[0] as URL).searchParams.get("wstoken")).toBe("browser-token");
+    expect(sentParams(0).get("wstoken")).toBe("browser-token");
   });
 
   it("shares one browser login between concurrent calls", async () => {

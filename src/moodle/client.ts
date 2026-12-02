@@ -49,10 +49,15 @@ async function fetchRetrying(url: URL, init: () => RequestInit): Promise<Respons
   }
 }
 
-async function fetchWithTimeout(url: URL): Promise<unknown> {
+// In the body, never the URL: URLs end up in server logs, and recent Moodles refuse passwords there.
+async function postForm(path: string, params: Record<string, string>): Promise<unknown> {
   let res: Response;
   try {
-    res = await fetchRetrying(url, () => ({ method: "POST", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }));
+    res = await fetchRetrying(new URL(`${getMoodleUrl()}${path}`), () => ({
+      method: "POST",
+      body: new URLSearchParams(params),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    }));
   } catch (err) {
     if (err instanceof Error && err.name === "TimeoutError") {
       throw new Error(
@@ -119,12 +124,11 @@ async function fetchToken(): Promise<string> {
     return cachedToken as string;
   }
 
-  const url = new URL(`${getMoodleUrl()}/login/token.php`);
-  url.searchParams.set("username", username);
-  url.searchParams.set("password", password);
-  url.searchParams.set("service", getService());
-
-  const body = (await fetchWithTimeout(url)) as { error?: string; errorcode?: string; token?: string };
+  const body = (await postForm("/login/token.php", { username, password, service: getService() })) as {
+    error?: string;
+    errorcode?: string;
+    token?: string;
+  };
 
   if (body.error) {
     throw new Error(
@@ -146,15 +150,12 @@ export async function callMoodleFunction<T = unknown>(
 ): Promise<T> {
   const token = await fetchToken();
 
-  const url = new URL(`${getMoodleUrl()}/webservice/rest/server.php`);
-  url.searchParams.set("wstoken", token);
-  url.searchParams.set("wsfunction", wsfunction);
-  url.searchParams.set("moodlewsrestformat", "json");
-  for (const [key, value] of Object.entries(buildMoodleParams(params))) {
-    url.searchParams.set(key, value);
-  }
-
-  const body = await fetchWithTimeout(url);
+  const body = await postForm("/webservice/rest/server.php", {
+    ...buildMoodleParams(params),
+    wstoken: token,
+    wsfunction,
+    moodlewsrestformat: "json",
+  });
 
   if (isMoodleError(body)) {
     if (!isRetry && TOKEN_ERROR_CODES.has(body.errorcode)) {

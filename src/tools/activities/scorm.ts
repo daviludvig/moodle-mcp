@@ -29,16 +29,15 @@ export function registerScormTools(server: McpServer): void {
   server.registerTool(
     "moodle_get_scorm_progress",
     {
-      title: "SCORM attempt/progress data",
+      title: "SCORM attempts",
       description:
-        "Returns the student's attempt count and tracked data for a SCORM package " +
+        "Returns how many attempts the student has made at a SCORM package " +
         "(obtained via moodle_get_scorm_packages).",
       inputSchema: {
         scormid: z.number().describe("SCORM activity ID"),
       },
     },
     async ({ scormid }) => {
-      // Not verified live: no course in the test account uses a SCORM package.
       const userid = await getCurrentUserId();
       const result = await callMoodleFunction("mod_scorm_get_scorm_attempt_count", { scormid, userid });
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };

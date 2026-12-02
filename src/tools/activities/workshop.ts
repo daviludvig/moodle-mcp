@@ -38,7 +38,6 @@ export function registerWorkshopTools(server: McpServer): void {
       },
     },
     async ({ workshopid }) => {
-      // Not verified live: no course in the test account uses a Workshop activity.
       const userid = await getCurrentUserId();
       const result = await callMoodleFunction("mod_workshop_get_user_plan", { workshopid, userid });
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };

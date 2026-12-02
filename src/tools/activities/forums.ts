@@ -120,7 +120,7 @@ export function registerForumTools(server: McpServer): void {
       },
     },
     async ({ forumid }) => {
-      const discussions = await callMoodleFunction("mod_forum_get_forum_discussions_paginated", { forumid });
+      const discussions = await callMoodleFunction("mod_forum_get_forum_discussions", { forumid });
       return { content: [{ type: "text", text: JSON.stringify(discussions, null, 2) }] };
     }
   );
