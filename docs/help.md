@@ -32,7 +32,7 @@ On Windows, use `"command": "cmd"` with `"args": ["/c", "moodle-mcp"]`. Then res
 ## Update, alpha versions and uninstall
 
 - **Update:** run the install command again.
-- **Try new features first, or go back to an older version:** pick one in [versions](https://github.com/daviludvig/moodle-mcp/releases) and run `npm install -g` with the address of its `moodle-mcp.tgz`.
+- **Go back to an older version, or try a new one first:** pick one in [versions](https://github.com/daviludvig/moodle-mcp/releases) and run `npm install -g` with the address of its `moodle-mcp.tgz`.
 - **Uninstall:** `npm uninstall -g @daviludvig/moodle-mcp` (`moodle-mcp` for 0.3.0 and older). To leave nothing behind, see the last item below.
 
 ## Privacy and security
