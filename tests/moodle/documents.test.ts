@@ -19,6 +19,7 @@ function zip(files: Record<string, string>, deflate = true): Uint8Array {
     local.writeUInt16LE(fileName.length, 26);
     const entry = Buffer.alloc(46);
     entry.writeUInt32LE(0x02014b50, 0);
+    entry.writeUInt16LE(0x800, 8);
     entry.writeUInt16LE(deflate ? 8 : 0, 10);
     entry.writeUInt32LE(data.length, 20);
     entry.writeUInt32LE(raw.length, 24);
@@ -74,6 +75,14 @@ describe("documentKind", () => {
     expect(documentKind("application/octet-stream", "index.html")).toBe("html");
     expect(documentKind("text/plain", "notes")).toBe("text");
     expect(documentKind("video/mp4", "aula.mp4")).toBeNull();
+    expect(documentKind("application/octet-stream", "main.py")).toBe("text");
+    expect(documentKind("application/x-sh", "run.sh")).toBe("text");
+    expect(documentKind("application/json", "lab.ipynb")).toBe("notebook");
+    expect(documentKind("application/vnd.ms-powerpoint", "x")).toBe("ppt");
+    expect(documentKind("", "Notas.DOC")).toBe("doc");
+    expect(documentKind("application/vnd.oasis.opendocument.text", "x")).toBe("odt");
+    expect(documentKind("application/x-zip-compressed", "codigo.zip")).toBe("zip");
+    expect(documentKind("application/java-archive", "lib.jar")).toBeNull();
   });
 });
 
@@ -169,6 +178,33 @@ describe("documentPages", () => {
         "<w:p><w:r><w:t>Recuperação</w:t></w:r></w:p></w:body></w:document>",
     });
     expect(await documentPages("docx", docx)).toEqual(["Média final: MF = (P1+P2)/2\nRecuperação"]);
+  });
+
+  it("reads OpenDocument text and slides, without the speaker's notes", async () => {
+    const odt = zip({ "content.xml": "<office:text><text:h>Título</text:h><text:p>a<text:tab/>b<text:line-break/>c</text:p></office:text>" });
+    expect(await documentPages("odt", odt)).toEqual(["Título\na b\nc"]);
+    const page = (text: string) => `<draw:page draw:name="p"><text:p>${text}</text:p><presentation:notes><text:p>note</text:p></presentation:notes></draw:page>`;
+    expect(await documentPages("odp", zip({ "content.xml": page("Um") + page("Dois") }))).toEqual(["Um", "Dois"]);
+  });
+
+  it("lists a zip and reads what it can inside, documents included", async () => {
+    const archive = zip({ "src/main.py": "print(1)", "foto.jpg": "...", "pasta/": "", "broken.docx": "not a document", "__MACOSX/x.txt": "junk" });
+    expect(await documentPages("zip", archive)).toEqual([
+      "Files in the archive:\nsrc/main.py\nfoto.jpg\nbroken.docx",
+      "src/main.py\nprint(1)",
+      "broken.docx\n(could not be read)",
+    ]);
+  });
+
+  it("skips what a zip can't hold in memory and reads the rest", () => {
+    const archive = Buffer.from(zip({ "huge.txt": "x", "ok.txt": "fine" }));
+    archive.writeUInt32LE(0x7fffffff, archive.indexOf("huge.txt", archive.indexOf(Buffer.from("504b0102", "hex"))) - 46 + 24); // declared size
+    expect([...unzip(archive, () => true).keys()]).toEqual(["ok.txt"]);
+  });
+
+  it("reads a notebook's cells without their outputs", async () => {
+    const notebook = { cells: [{ cell_type: "markdown", source: ["# Aula\n", "texto"] }, { cell_type: "code", source: "x = 1", outputs: [{ data: "AAAA" }] }] };
+    expect(await documentPages("notebook", Buffer.from(JSON.stringify(notebook)))).toEqual(["[markdown]\n# Aula\ntexto\n\n[code]\nx = 1"]);
   });
 
   it("reads HTML and plain text as one page", async () => {

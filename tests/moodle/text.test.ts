@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { htmlToText, safeFileName } from "../../src/moodle/text.js";
+import { htmlToText, linkedMaterial, safeFileName } from "../../src/moodle/text.js";
 
 describe("htmlToText", () => {
   it("keeps paragraph and list structure", () => {
@@ -42,5 +42,22 @@ describe("HTML entities", () => {
       "Avaliação – Übung über €5 Э «½»"
     );
     expect(htmlToText("R&D &unknown; a&nbsp;b")).toBe("R&D &unknown; a b");
+  });
+});
+
+describe("links", () => {
+  const html =
+    '<p>See <a class="x" href="https://docs.google.com/document/d/A/edit?a=1&amp;b=2" target="_blank"><b>the notes</b></a> and ' +
+    '<a href="https://site.example/">https://site.example/</a></p><iframe width="5" src="https://www.youtube.com/embed/abc"></iframe>';
+
+  it("keeps addresses only when asked", () => {
+    expect(htmlToText(html)).toBe("See the notes and https://site.example/");
+    expect(htmlToText(html, { links: true })).toBe(
+      "See the notes (https://docs.google.com/document/d/A/edit?a=1&b=2) and https://site.example/\n (embedded: https://www.youtube.com/embed/abc)".replace("\n ", "\n")
+    );
+  });
+
+  it("finds the Drive and YouTube material in a description", () => {
+    expect(linkedMaterial(html + html)).toEqual(["https://docs.google.com/document/d/A/edit?a=1&b=2", "https://www.youtube.com/embed/abc"]);
   });
 });
