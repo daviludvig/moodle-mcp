@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { clearToken } from "../../auth/secretStore.js";
 import { startBrowserLogin } from "../../auth/sso.js";
+import { clearCache } from "../../moodle/cache.js";
 import { resetSession } from "../../moodle/client.js";
 
 export function registerAuthTools(server: McpServer): void {
@@ -32,7 +33,10 @@ export function registerAuthTools(server: McpServer): void {
     async () => {
       clearToken();
       resetSession();
-      return { content: [{ type: "text", text: "Logged out. The saved token was deleted." }] };
+      clearCache();
+      return {
+        content: [{ type: "text", text: "Logged out. The saved token and the cached course text were deleted." }],
+      };
     }
   );
 }

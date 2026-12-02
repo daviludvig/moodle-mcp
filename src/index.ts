@@ -13,6 +13,7 @@ import { registerPrompts } from "./prompts.js";
 import { registerGradeTools } from "./tools/core/grades.js";
 import { registerAssignmentTools } from "./tools/core/assignments.js";
 import { registerCalendarTools } from "./tools/core/calendar.js";
+import { registerGoogleCalendarTools } from "./tools/core/googleCalendar.js";
 import { registerCompletionTools } from "./tools/core/completion.js";
 import { registerMessageTools } from "./tools/core/messages.js";
 import { registerNotificationTools } from "./tools/core/notifications.js";
@@ -40,6 +41,7 @@ Where to start:
 - "What do I have to do / what's due / plan my week": moodle_get_overview.
 - "What's new": moodle_get_announcements, moodle_get_course_updates, moodle_get_notifications.
 - Find material or what a teacher said ("slides about X", "list 3", "where was Y mentioned"): moodle_search_materials, then moodle_read_activity (courseid + cmid) or moodle_read_file (fileurl).
+- Questions about how a course works (how the average is computed, exam dates, attendance rules, bibliography): the answer is usually in a document the teacher posted. Call moodle_get_course_contents, judge from the names and sections which items probably hold it (a syllabus, a schedule, first-class slides: names vary by teacher and language), read them, and cite the file and page. If the names don't help, use moodle_search_materials with search_inside_files: true and alternatives in the course's language separated by |.
 - Read an assignment (statement, attachments, due date, my status, feedback): moodle_read_activity on its cmid.
 - Grades: moodle_get_grades (no courseid = all courses; with courseid = item breakdown).
 - Course teachers and syllabus summary: moodle_get_course_info.
@@ -57,6 +59,7 @@ registerOverviewTools(server);
 registerGradeTools(server);
 registerAssignmentTools(server);
 registerCalendarTools(server);
+registerGoogleCalendarTools(server);
 registerCompletionTools(server);
 registerMessageTools(server);
 registerNotificationTools(server);

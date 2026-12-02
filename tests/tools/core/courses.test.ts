@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractModuleFiles } from "../../../src/tools/core/courses.js";
+import { courseOutline, extractModuleFiles } from "../../../src/tools/core/courses.js";
 
 describe("extractModuleFiles", () => {
   const sections = [
@@ -61,5 +61,44 @@ describe("extractModuleFiles", () => {
 
   it("returns an empty array for a section with no matching files", () => {
     expect(extractModuleFiles(sections, 999)).toEqual([]);
+  });
+});
+
+describe("courseOutline", () => {
+  it("lists sections, items with type and cmid, short descriptions and files", () => {
+    const outline = courseOutline([
+      {
+        id: 1,
+        name: "Plano de Ensino",
+        summary: "<p>Leia antes da <b>primeira</b> aula</p>",
+        modules: [
+          {
+            id: 10,
+            name: "Plano de ensino 2026",
+            modname: "resource",
+            description: "<p>Versão aprovada</p>",
+            contents: [{ type: "file", filename: "plano.pdf", fileurl: "https://m.edu/f/plano.pdf", filesize: 204_800 }],
+          },
+          { id: 11, name: "Site da disciplina", modname: "url", contents: [{ type: "url", fileurl: "https://site.edu" }] },
+        ],
+      },
+    ]);
+    expect(outline).toBe(
+      [
+        "## Plano de Ensino (section 1)",
+        "Leia antes da primeira aula",
+        "- Plano de ensino 2026 [resource, cmid 10]: Versão aprovada",
+        "  - plano.pdf (200 KB): https://m.edu/f/plano.pdf",
+        "- Site da disciplina [url, cmid 11]",
+        "  - link: https://site.edu",
+      ].join("\n")
+    );
+  });
+
+  it("caps the files listed per item", () => {
+    const contents = Array.from({ length: 20 }, (_, i) => ({ type: "file", filename: `f${i}.pdf`, fileurl: `https://m.edu/${i}` }));
+    const outline = courseOutline([{ id: 1, name: "S", modules: [{ id: 2, name: "Pasta", modname: "folder", contents }] }]);
+    expect(outline).toContain("...and 5 more files");
+    expect(outline).not.toContain("f15.pdf");
   });
 });
