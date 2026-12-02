@@ -12,9 +12,23 @@ const ENTITIES: Record<string, string> = {
   rarr: "→", larr: "←", oelig: "œ", OElig: "Œ", scaron: "š", Scaron: "Š",
 };
 
+const LINK = /<a\b[^>]*?\bhref=["'](https?:[^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+const EMBED = /<(?:iframe|embed)\b[^>]*?\bsrc=["'](https?:[^"']+)["'][^>]*>/gi;
+
+/** The Google Drive, Docs and YouTube addresses in a text: material teachers put in descriptions instead of files. */
+export function linkedMaterial(html: string): string[] {
+  const addresses = [...html.matchAll(LINK), ...html.matchAll(EMBED)].map((m) => m[1].replace(/&amp;/g, "&"));
+  return [...new Set(addresses)].filter((u) => /^https?:\/\/((docs|drive)\.google\.com|((www|m)\.)?youtube(-nocookie)?\.com|youtu\.be)\//.test(u));
+}
+
 /** Readable plain text from Moodle's HTML fields (page content, labels, forum posts, intros). */
-export function htmlToText(html: string): string {
-  return html
+export function htmlToText(html: string, { links = false } = {}): string {
+  const source = links
+    ? html
+        .replace(LINK, (_m, url: string, label: string) => (label.replace(/<[^>]+>/g, "").trim() === url ? url : `${label} (${url})`))
+        .replace(EMBED, (_m, url: string) => ` (embedded: ${url}) `)
+    : html;
+  return source
     .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, "")
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<li[^>]*>/gi, "\n- ")

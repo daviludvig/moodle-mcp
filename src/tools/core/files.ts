@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import { getMoodleUrl } from "../../env.js";
+import { parseGoogleLink } from "../../google/drive.js";
 import { cached } from "../../moodle/cache.js";
 import {
   callMoodleFunction,
@@ -11,7 +12,7 @@ import {
   getCurrentCourses,
   getEnrolledCourses,
 } from "../../moodle/client.js";
-import { documentKind, documentPages, pdfPages, type DocumentKind } from "../../moodle/documents.js";
+import { decodeText, documentKind, documentPages, pdfPages, type DocumentKind } from "../../moodle/documents.js";
 import { excerptAround, findMatch, normalizeForSearch, parseQuery } from "../../moodle/search.js";
 import { htmlToText, safeFileName } from "../../moodle/text.js";
 import { extractModuleFiles, type CourseSection } from "./courses.js";
@@ -55,62 +56,75 @@ export function parsePageRange(range?: string): { from: number; to: number } {
   return { from, to };
 }
 
-/** Downloads one Moodle file and turns it into something the model can read. */
+/** The parts of a document asked for, up to the limit, saying which they are and how to get the next ones. */
+export function partsContent(title: string, unit: string, all: string[], next: (range: string) => string, range?: string): Content[] {
+  const { from, to } = parsePageRange(range);
+  const pages: string[] = [];
+  let chars = 0;
+  for (const part of all.slice(from - 1, to)) {
+    if (chars >= MAX_TEXT_CHARS) break;
+    pages.push(part);
+    chars += part.length;
+  }
+  return pagesContent(title, unit, { pages, total: all.length, from, to }, next);
+}
+
+function pagesContent(
+  title: string,
+  unit: string,
+  { pages, total, from, to }: { pages: string[]; total: number; from: number; to: number },
+  next: (range: string) => string
+): Content[] {
+  if (from > total) throw new Error(`${title.split("\n")[0]} has only ${total} ${unit.toLowerCase()}s.`);
+  const last = from + pages.length - 1;
+  const shown = pages.length < total ? ` (showing ${from}-${last})` : "";
+  const more = last < Math.min(to, total) ? `\nThere is more: call ${next(`${last + 1}-${total}`)}` : "";
+  const header = `${title}\n${unit}s: ${total}${shown}${more}`;
+  if (!pages.join("").trim()) {
+    return [{ type: "text", text: `${header}\nNo text found (probably scanned pages or pictures): open the file to see them.` }];
+  }
+  const body = pages.map((page, i) => `--- ${unit} ${from + i} ---\n${truncate(page)}`).join("\n\n");
+  return [{ type: "text", text: `${header}\n\n${body}` }];
+}
+
+/** Turns a downloaded file into something the model can read. */
+export async function fileContent(
+  file: { name: string; contentType: string; bytes: Uint8Array; where: string },
+  next: (range: string) => string,
+  range?: string
+): Promise<Content[]> {
+  const { name, contentType, bytes } = file;
+  const title = `${name}\n${file.where}`;
+  if (contentType.startsWith("image/")) {
+    return [
+      { type: "text", text: title },
+      { type: "image", data: Buffer.from(bytes).toString("base64"), mimeType: contentType.split(";")[0] },
+    ];
+  }
+  // Page and Book chapters come as index.html with no reliable content type, hence the name too.
+  const kind = documentKind(contentType, name);
+  if (!kind) return [{ type: "text", text: `${title}\nType: ${contentType || "unknown"}. This format can't be read inline; open the file.` }];
+
+  const unit = UNITS[kind];
+  if (kind === "pdf" && unit) {
+    const { from, to } = parsePageRange(range);
+    const { pages, totalPages } = await pdfPages(bytes, { from, to, maxChars: MAX_TEXT_CHARS });
+    return pagesContent(title, unit, { pages, total: totalPages, from, to }, next);
+  }
+  if (unit) return partsContent(title, unit, await documentPages(kind, bytes), next, range);
+  const text = kind === "html" ? htmlToText(decodeText(bytes), { links: true }) : (await documentPages(kind, bytes))[0];
+  const body = text.trim() ? truncate(text) : "No text found in it: it may only have pictures or equations. Open the file.";
+  return [{ type: "text", text: `${title}\n\n${body}` }];
+}
+
 async function readFileContent(fileurl: string, range?: string): Promise<Content[]> {
   const { bytes, contentType } = await downloadMoodleFile(fileurl);
   const name = fileNameFromUrl(fileurl);
   const localPath = path.join(TEMP_DIR, name);
   fs.mkdirSync(TEMP_DIR, { recursive: true });
   fs.writeFileSync(localPath, bytes);
-  const saved = `Saved to: ${localPath}`;
-
-  if (contentType.startsWith("image/")) {
-    return [
-      { type: "text", text: `${name}\n${saved}` },
-      { type: "image", data: Buffer.from(bytes).toString("base64"), mimeType: contentType.split(";")[0] },
-    ];
-  }
-  // Page and Book chapters come as index.html with no reliable content type, hence the name too.
-  const kind = documentKind(contentType, name);
-  if (kind) {
-    const unit = UNITS[kind];
-    if (!unit) {
-      const [text] = await documentPages(kind, bytes);
-      const body = text.trim() ? truncate(text) : "No text found in it: it may only have pictures or equations. Open the saved file.";
-      return [{ type: "text", text: `${name}\n${saved}\n\n${body}` }];
-    }
-    const { from, to } = parsePageRange(range);
-    let pages: string[];
-    let total: number;
-    if (kind === "pdf") {
-      ({ pages, totalPages: total } = await pdfPages(bytes, { from, to, maxChars: MAX_TEXT_CHARS }));
-    } else {
-      const slides = await documentPages(kind, bytes);
-      total = slides.length;
-      pages = [];
-      let chars = 0;
-      for (const slide of slides.slice(from - 1, to)) {
-        if (chars >= MAX_TEXT_CHARS) break;
-        pages.push(slide);
-        chars += slide.length;
-      }
-    }
-    if (from > total) throw new Error(`${name} has only ${total} ${unit.toLowerCase()}s.`);
-    const last = from + pages.length - 1;
-    const body = pages.map((page, i) => `--- ${unit} ${from + i} ---\n${truncate(page)}`).join("\n\n");
-    const shown = pages.length < total ? ` (showing ${from}-${last})` : "";
-    const next =
-      last < Math.min(to, total) ? `\nThere is more: call moodle_read_file with pages "${last + 1}-${total}" and fileurl ${fileurl}` : "";
-    const header = `${name}\n${saved}\n${unit}s: ${total}${shown}${next}`;
-    if (kind === "pdf" && !pages.join("").trim()) {
-      const note = "No text layer found (probably a scanned PDF): open the saved file to read it as images.";
-      return [{ type: "text", text: `${header}\n${note}` }];
-    }
-    return [{ type: "text", text: `${header}\n\n${body}` }];
-  }
-  return [
-    { type: "text", text: `${name}\n${saved}\nType: ${contentType}. This format can't be read inline; open the saved file.` },
-  ];
+  const next = (pages: string) => `moodle_read_file with pages "${pages}" and fileurl ${fileurl}`;
+  return fileContent({ name, contentType, bytes, where: `Saved to: ${localPath}` }, next, range);
 }
 
 export interface MaterialHit {
@@ -394,7 +408,7 @@ async function describeAssignment(courseid: number, cmid: number): Promise<strin
     assign.cutoffdate ? `Cut-off (no submissions after): ${toDate(assign.cutoffdate)}` : "",
     `Your submission: ${status.lastattempt?.submission?.status ?? "new"}`,
     status.lastattempt?.gradingstatus ? `Grading: ${status.lastattempt.gradingstatus}` : "",
-    assign.intro ? `\nStatement:\n${htmlToText(assign.intro)}` : "",
+    assign.intro ? `\nStatement:\n${htmlToText(assign.intro, { links: true })}` : "",
     ...(assign.introattachments ?? []).map((f) => `Attached file: ${f.filename} -> moodle_read_file(${f.fileurl})`),
     status.feedback ? `\nTeacher feedback:\n${JSON.stringify(status.feedback, null, 2)}` : "",
   ];
@@ -450,7 +464,7 @@ export function registerFileTools(server: McpServer): void {
         `Type: ${mod.modname} (instance id ${mod.instance}) · Section: ${section.name}`,
         mod.url ? `Open in browser: ${mod.url}` : "",
         ...(mod.dates ?? []).map((d) => `${d.label} ${toDate(d.timestamp)}`),
-        mod.description ? `\n${htmlToText(mod.description)}` : "",
+        mod.description ? `\n${htmlToText(mod.description, { links: true })}` : "",
       ];
       const out: Content[] = [{ type: "text", text: header.filter(Boolean).join("\n") }];
 
@@ -472,7 +486,7 @@ export function registerFileTools(server: McpServer): void {
       const listed = files.filter((f) => !readable.slice(0, MAX_FILES_READ_PER_ACTIVITY).includes(f));
       if (listed.length > 0) {
         const lines = listed.map((f) =>
-          f.type === "url" ? `Link: ${f.filename} -> ${f.fileurl}` : `File: ${f.filename} -> moodle_read_file(${f.fileurl})`
+          f.type === "url" ? `Link: ${f.filename} -> ${parseGoogleLink(f.fileurl ?? "") ? `moodle_read_google_file(${f.fileurl})` : f.fileurl}` : `File: ${f.filename} -> moodle_read_file(${f.fileurl})`
         );
         out.push({ type: "text", text: lines.join("\n") });
       }
