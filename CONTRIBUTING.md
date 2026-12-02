@@ -173,5 +173,5 @@ in [`src/index.ts`](src/index.ts) instead.
 ## Security
 
 Please don't include real Moodle tokens, usernames, or passwords in issues,
-PRs, or commit messages — see the [Security](README.md#security)
-section of the README for how the project handles credentials.
+PRs, or commit messages — see the [Privacy and security](docs/help.md#privacy-and-security)
+for how the project handles credentials.
