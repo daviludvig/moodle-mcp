@@ -2,6 +2,8 @@
 
 ## Claude Desktop, VS Code, Cursor and other apps
 
+**ChatGPT's desktop app:** **Settings → MCP servers**, add a **STDIO** server with the command `moodle-mcp` and the variable `MOODLE_URL`. It shares this setup with Codex, so if you ran the Codex command it is already there.
+
 Add this server to the app's MCP config (Claude Desktop: **Settings → Developer → Edit Config**; VS Code: `.vscode/mcp.json`, under `"servers"`; Cursor: `~/.cursor/mcp.json`; Gemini CLI: `~/.gemini/settings.json`):
 
 ```json
