@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
 
 concurrency: release
 
@@ -26,6 +27,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Branch protection already refuses anything else; if it is ever lifted, still publish nothing.
+          from=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" \
+            -q '.[] | select(.merged_at and .base.ref == "main") | .head.ref')
+          case "$from" in
+            release/?*) ;;
+            *) echo "::error::This commit didn't come from a merged release/* PR: no version published."; exit 1 ;;
+          esac
           version=$(node -p "require('./package.json').version")
           if [ "$GITHUB_EVENT_NAME" = push ]; then
             last=$(git tag -l "v$version-alpha.*" | sed 's/.*-alpha\.//' | sort -n | tail -1)

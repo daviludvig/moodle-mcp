@@ -135,9 +135,10 @@ feature/x ──PR──▶ develop ──▶ release/x.y.z ──PR──▶ ma
    (or `gh workflow run release.yml`). This creates `v<version>`, marks it as
    the latest release and moves the `stable` tag, which the README installs.
 
-`main` and `develop` are protected: changes go through PRs whose checks pass. Only
-`release/*` branches can merge into `main` (the `release-pr` check), with a version
-that isn't stable yet.
+`main` and `develop` are protected, for admins too: changes go through PRs whose checks
+pass. The `branch-flow` check refuses a PR to `develop` that isn't from `feature/*` or
+`fix/*` (or Dependabot), and a PR to `main` that isn't from `release/*` with a version
+that isn't stable yet. No version is published from anything else.
 
 ## Adding a new Moodle tool
 
