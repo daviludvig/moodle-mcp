@@ -10,6 +10,7 @@ const NOT_READ_ONLY = [
   "moodle_login",
   "moodle_logout",
   "moodle_mark_attendance",
+  "moodle_save_submission_draft",
 ];
 
 it("marks every tool that changes nothing as read-only, so apps don't ask before each call", async () => {

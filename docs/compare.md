@@ -4,7 +4,7 @@ There are many, and some fit other needs better. This compares the ones made for
 
 | | Log in | Works on | Finds text inside files | Writes to Moodle |
 |---|---|---|---|---|
-| **This project** | Your own browser and your university's page. Opens again by itself when the login expires | Windows, macOS, Linux | PDF, PowerPoint, Word, pages and forum replies, all courses in one request | Only attendance, when you ask |
+| **This project** | Your own browser and your university's page. Opens again by itself when the login expires | Windows, macOS, Linux | PDF, PowerPoint, Word, pages and forum replies, all courses in one request | Only attendance and assignment drafts, when you ask |
 | [Faixiang/Moodle-MCP](https://github.com/Faixiang/Moodle-MCP) | Copy a token from Moodle | Python 3.8+ | No: downloads files, doesn't read them | No |
 | [loyaniu/moodle-mcp](https://github.com/loyaniu/moodle-mcp) | Copy a token from Moodle | Python | No: names of sections, items and files | Enrols in courses |
 | [G36maid/moodle-mcp](https://github.com/G36maid/moodle-mcp) | Command in the terminal. Universities with single sign-on need their own driver | Windows, macOS, Linux; one program, no Node or Python | Not found; reads PDF, Word and PowerPoint | Submits assignments, as drafts by default |
@@ -16,7 +16,7 @@ There are many, and some fit other needs better. This compares the ones made for
 ## When another one is the better choice
 
 - **You teach.** falkenslab/moodle-mcp grades, builds quizzes and manages courses. This project is for students.
-- **You want the AI to hand in your assignments.** G36maid/moodle-mcp, moodle-cli and matheussilvano/moodle-mcp do it. This one doesn't.
+- **You want the AI to hand in your assignments.** G36maid/moodle-mcp, moodle-cli and matheussilvano/moodle-mcp do it. This one stops at the draft, and you hand it in.
 - **You only use the Claude or ChatGPT website, or the phone.** They can't reach a program on your computer. moodle-cli can put a private copy on your own Cloudflare account.
 - **Your Moodle has turned off access for the mobile app.** This project needs it. falkenslab/moodle-mcp works through the browser instead.
 

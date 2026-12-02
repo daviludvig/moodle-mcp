@@ -50,9 +50,10 @@ Claude Desktop, VS Code, Cursor or another app: [see here](docs/help.md#claude-d
 - *"Which slides explain interpolation?"*
 - *"What's my attendance in each course?"*
 - *"Find the exam dates in the syllabus and add them to my Google Calendar (or Outlook)."*
+- *"Save report.pdf as a draft in the Software Engineering assignment."*
 - *"Download every file from Operating Systems."*
 
-It only reads your Moodle. The one exception is marking your attendance, and only when you ask.
+It only reads your Moodle, with two exceptions, and only when you ask: marking your attendance and saving a file as an assignment draft. It never hands in your work.
 
 ## More
 
