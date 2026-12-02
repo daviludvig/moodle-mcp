@@ -16,11 +16,16 @@ describe("attendanceHtmlToText", () => {
   });
 });
 
+// The button mod_attendance's templates/mobile_view_page_latest.mustache (MOODLE_401_STABLE)
+// renders for a session the student can still mark, with values filled in.
+const openSession = (sessid: number) =>
+  `<ion-button core-site-plugins-new-content component="mod_attendance" method="mobile_user_form" ` +
+  `[args]="{cmid: 1579780, courseid: 42, sessid: ${sessid}, timestamp: 1796168530}">` +
+  `{{ 'plugin.mod_attendance.submitattendance' | translate }}</ion-button>`;
+
 describe("openSessionIds", () => {
-  it("finds session ids in the template's arguments, without duplicates", () => {
-    const html = `<ion-button core-site-plugins-new-content [args]="{cmid: 5, courseid: 2, sessid: 901}">Mark</ion-button>
-      <ion-button [args]='{"sessid": "902"}'></ion-button><a data-sessid="901"></a>`;
-    expect(openSessionIds(html)).toEqual([901, 902]);
+  it("finds the session ids of the plugin's 'submit attendance' buttons, without duplicates", () => {
+    expect(openSessionIds(summary + openSession(901) + openSession(902) + openSession(901))).toEqual([901, 902]);
   });
 
   it("returns nothing when no session is open", () => {
@@ -29,8 +34,9 @@ describe("openSessionIds", () => {
 });
 
 describe("failureKey", () => {
-  it("detects the plugin's failure messages", () => {
-    expect(failureKey("{{ 'plugin.mod_attendance.incorrectpasswordshort' | translate }}")).toBe("incorrectpasswordshort");
-    expect(failureKey(summary)).toBeUndefined();
+  it("detects the plugin's failure messages, as its templates render them", () => {
+    const message = `<span class="messages"><ion-label>{{ 'plugin.mod_attendance.incorrectpasswordshort' | translate }}</ion-label></span>`;
+    expect(failureKey(summary + message + openSession(901))).toBe("incorrectpasswordshort");
+    expect(failureKey(summary + openSession(901))).toBeUndefined();
   });
 });

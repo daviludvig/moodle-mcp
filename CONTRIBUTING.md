@@ -67,10 +67,38 @@ Only [`src/auth/`](src/auth) differs per OS:
 | macOS | A tiny AppleScript applet (`osacompile`) with `CFBundleURLTypes`, ad-hoc signed and registered with `lsregister` | `open` | File with permissions 600 |
 | Linux | `~/.local/share/applications/moodlemcp-handler.desktop` + `xdg-mime default` | `xdg-open` | File with permissions 600 |
 
-CI runs on all three. On each one, `tests/auth/sso.test.ts` does a real round
-trip (register the handler, open a `moodlemcp://` URL, check the handler got
-it) when `MOODLE_MCP_E2E_HANDLER=1`. Run it locally the same way after
-`npm run build`; it re-points your `moodlemcp://` handler at your checkout.
+## Testing on every OS
+
+CI runs three layers on Windows, macOS and Linux:
+
+1. **Unit tests** (`npm test`).
+2. **URL handler round trip**: `tests/auth/sso.test.ts` registers the `moodlemcp://`
+   handler, opens a `moodlemcp://` URL through the OS and checks that the handler
+   got it. It runs when `MOODLE_MCP_E2E_HANDLER=1`, after `npm run build`, and
+   re-points your `moodlemcp://` handler at your checkout.
+3. **Login end to end**: [`e2e/login-flow.mjs`](e2e/login-flow.mjs) starts the real MCP
+   server and a real browser, then logs in against a mock Moodle that copies Moodle
+   4.1's `launch.php`. The "user" clicks through Chrome's DevTools protocol, which
+   counts as real input. It covers three logins with the browser left open: first
+   use, an expired token while still logged in to Moodle, and both expired. It also
+   checks the token file (mode 600 on macOS/Linux).
+   - **Linux:** `npm run e2e:linux` runs it in Docker (Chromium on Xvfb, as a
+     plain X session and as GNOME). If this machine has a saved token and
+     `MOODLE_URL`, the container then uses the token that went through the Linux
+     login against the real Moodle: overview, PDF text, attendance, a course download.
+   - **Windows:** run it with Edge in a throwaway profile (PowerShell):
+
+     ```powershell
+     $env:E2E_BROWSER_PROFILE = "$env:TEMP\edge-e2e"
+     $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+     $env:BROWSER = "`"$edge`" --user-data-dir=$env:E2E_BROWSER_PROFILE --remote-debugging-port=9222 --no-first-run %s"
+     node e2e/login-flow.mjs
+     ```
+   - **macOS:** the same, with Chrome (see the `other-os` job in
+     [`.github/workflows/ci.yml`](.github/workflows/ci.yml)). CI's macOS runners are real Macs.
+
+`$BROWSER` (a command line, `%s` for the URL) is how the tests pick the browser. Users
+can set it too.
 
 ## Before opening a PR
 

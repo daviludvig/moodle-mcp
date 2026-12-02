@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
 
+# Every job runs the unit tests, then e2e/login-flow.mjs: the real MCP server, a real browser and
+# the OS's own moodlemcp:// dispatch, against a mock Moodle login (see the file header).
 jobs:
   # Keep this job's name: branch protection on main requires "build-lint-test".
   build-lint-test:
@@ -25,13 +27,20 @@ jobs:
         env:
           MOODLE_MCP_E2E_HANDLER: "1"
 
+      - name: Login end to end (Edge)
+        shell: pwsh
+        run: |
+          $profileDir = Join-Path $env:RUNNER_TEMP "edge-e2e"
+          $env:E2E_BROWSER_PROFILE = $profileDir
+          $env:BROWSER = "`"${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe`" --user-data-dir=$profileDir --remote-debugging-port=9222 --no-first-run --no-default-browser-check %s"
+          node e2e/login-flow.mjs
+
       - uses: actions/upload-artifact@v7
         with:
           name: coverage-report
           path: coverage/
           retention-days: 14
 
-  # macOS and Linux: same checks, plus a real round trip through the moodlemcp:// URL handler.
   other-os:
     strategy:
       fail-fast: false
@@ -58,3 +67,15 @@ jobs:
           # Generic xdg-open only consults URL-scheme handlers inside a graphical
           # session; a real Linux desktop always sets this. macOS ignores it.
           DISPLAY: ":99"
+
+      # Chromium in a container, as a bare X session and as GNOME (gio).
+      - name: Login end to end (Linux, Docker)
+        if: runner.os == 'Linux'
+        run: npm run e2e:linux
+
+      - name: Login end to end (macOS, Chrome)
+        if: runner.os == 'macOS'
+        run: node e2e/login-flow.mjs
+        env:
+          E2E_BROWSER_PROFILE: ${{ runner.temp }}/chrome-e2e
+          BROWSER: '"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --user-data-dir=${{ runner.temp }}/chrome-e2e --remote-debugging-port=9222 --no-first-run --no-default-browser-check %s'

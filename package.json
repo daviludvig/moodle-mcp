@@ -39,7 +39,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "prepare": "npm run build"
+    "prepare": "npm run build",
+    "e2e:linux": "node e2e/run-linux-docker.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

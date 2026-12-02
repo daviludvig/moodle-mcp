@@ -1,6 +1,9 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  acceptCallback,
+  browserCommand,
   CALLBACK_PATH,
   linuxDesktopEntry,
   linuxLauncherScript,
@@ -28,6 +31,49 @@ describe("linuxLauncherScript", () => {
     expect(linuxLauncherScript("/usr/bin/node", "/home/a b/it's/ssoHandler.js")).toBe(
       "#!/bin/sh\nexec '/usr/bin/node' '/home/a b/it'\\''s/ssoHandler.js' \"$1\"\n"
     );
+  });
+});
+
+describe("browserCommand", () => {
+  it("runs a plain command with the URL", () => {
+    expect(browserCommand("firefox", "http://x")).toEqual(["firefox", ["http://x"]]);
+  });
+
+  it("keeps quoted paths whole and fills %s", () => {
+    expect(browserCommand('"C:/Program Files/Edge/msedge.exe" --flag %s --other', "http://x")).toEqual([
+      "C:/Program Files/Edge/msedge.exe",
+      ["--flag", "http://x", "--other"],
+    ]);
+  });
+
+  it("keeps arguments that contain colons intact", () => {
+    expect(browserCommand("chromium --proxy-server=http://p:8080 %s", "http://x")).toEqual([
+      "chromium",
+      ["--proxy-server=http://p:8080", "http://x"],
+    ]);
+  });
+
+  it("appends the URL after other arguments when there is no %s", () => {
+    expect(browserCommand("chromium --incognito", "http://x")).toEqual(["chromium", ["--incognito", "http://x"]]);
+  });
+});
+
+describe("acceptCallback", () => {
+  const site = "https://moodle.example.edu";
+  const callback = (passport: string) => {
+    const signature = createHash("md5").update(site + passport).digest("hex");
+    const rawUrl = `moodlemcp://token=${Buffer.from(`${signature}:::the-token:::priv`).toString("base64")}`;
+    return JSON.stringify({ rawUrl });
+  };
+
+  it("returns the token when the callback is signed for this login", () => {
+    expect(acceptCallback(callback("111"), "moodlemcp", site, "111")).toBe("the-token");
+  });
+
+  it("rejects a callback from another login (a late duplicate) or a malformed file", () => {
+    expect(acceptCallback(callback("111"), "moodlemcp", site, "222")).toBeNull();
+    expect(acceptCallback("not json", "moodlemcp", site, "111")).toBeNull();
+    expect(acceptCallback(JSON.stringify({ rawUrl: "other://x" }), "moodlemcp", site, "111")).toBeNull();
   });
 });
 
