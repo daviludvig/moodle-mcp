@@ -41,7 +41,6 @@ export function registerChoiceTools(server: McpServer): void {
       },
     },
     async ({ choiceid }) => {
-      // Not verified live: no course in the test account uses a Choice activity.
       const result = await callMoodleFunction("mod_choice_get_choice_results", { choiceid });
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     }

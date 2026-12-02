@@ -39,7 +39,6 @@ export function registerGlossaryTools(server: McpServer): void {
       },
     },
     async ({ glossaryid, query }) => {
-      // Not verified live: no course in the test account uses a Glossary activity.
       const result = await callMoodleFunction("mod_glossary_get_entries_by_search", {
         id: glossaryid,
         query,

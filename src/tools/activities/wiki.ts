@@ -34,16 +34,14 @@ export function registerWikiTools(server: McpServer): void {
     {
       title: "List pages in a wiki",
       description:
-        "Returns the pages in a wiki's subwiki (obtained via mod_wiki_get_subwikis — you may need to " +
-        "ask for the subwiki ID separately if this errors, wikis with group/individual modes can have " +
-        "more than one).",
+        "Returns the pages of a wiki (obtained via moodle_get_wikis): the student's own or their group's, " +
+        "when the wiki has one per person or group. Read a page with moodle_get_wiki_page_content.",
       inputSchema: {
-        subwikiid: z.number().describe("Subwiki ID"),
+        wikiid: z.number().describe("Wiki ID"),
       },
     },
-    async ({ subwikiid }) => {
-      // Not verified live: no course in the test account uses a Wiki activity.
-      const result = await callMoodleFunction("mod_wiki_get_subwiki_pages", { subwikiid });
+    async ({ wikiid }) => {
+      const result = await callMoodleFunction("mod_wiki_get_subwiki_pages", { wikiid, options: { includecontent: 0 } });
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     }
   );
@@ -58,7 +56,6 @@ export function registerWikiTools(server: McpServer): void {
       },
     },
     async ({ pageid }) => {
-      // Not verified live: no course in the test account uses a Wiki activity.
       const result = await callMoodleFunction("mod_wiki_get_page_contents", { pageid });
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     }

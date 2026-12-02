@@ -38,13 +38,7 @@ export function registerBigBlueButtonTools(server: McpServer): void {
       },
     },
     async ({ bbbid }) => {
-      // Not verified live: no course in the test account uses BigBlueButton.
-      // bigbluebuttonbnids as an array is a best guess based on the plugin's
-      // other batch-oriented functions — double-check against a real call
-      // before relying on this.
-      const result = await callMoodleFunction("mod_bigbluebuttonbn_get_recordings", {
-        bigbluebuttonbnids: [bbbid],
-      });
+      const result = await callMoodleFunction("mod_bigbluebuttonbn_get_recordings", { bigbluebuttonbnid: bbbid });
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     }
   );

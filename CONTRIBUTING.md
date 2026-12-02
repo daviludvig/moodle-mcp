@@ -100,6 +100,14 @@ CI runs three layers on Windows, macOS and Linux:
 `$BROWSER` (a command line, `%s` for the URL) is how the tests pick the browser. Users
 can set it too.
 
+## Testing every tool
+
+`npm run e2e:demo` (after `npm run build`) calls every tool on
+[Moodle's public demo school](https://school.moodledemo.net), which has all kinds of
+activities and runs the newest Moodle. It uses the demo student printed on the site's login
+page, never your own login. Run it after changing a tool. If the login is refused, the
+password has changed: set `MOODLE_DEMO_PASSWORD`.
+
 ## Before opening a PR
 
 ```bash
