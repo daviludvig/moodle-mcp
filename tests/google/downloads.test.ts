@@ -19,8 +19,8 @@ const put = (name: string, content: string, mark?: string | null) => {
   fs.writeFileSync(path.join(dir, name), content);
   marks[name] = mark;
 };
-const wait = (open: () => void, waitMs = 2000) =>
-  waitForDownload(String(id), dir, open, { origin: (file) => marks[path.basename(file)], waitMs, pollMs: 20 });
+const wait = (open: () => void, waitMs = 2000, answerMs = 5000) =>
+  waitForDownload(String(id), dir, open, { origin: (file) => marks[path.basename(file)], waitMs, pollMs: 20, answerMs });
 
 describe("waitForDownload", () => {
   it("reads the file Google sent once it is complete", async () => {
@@ -40,7 +40,7 @@ describe("waitForDownload", () => {
       put("bank statement.pdf", "private", "HostUrl=https://bank.example/");
       put("my notes.docx", "private", null);
     };
-    await expect(wait(other, 300)).rejects.toThrow("wasn't downloaded");
+    await expect(wait(other, 300)).rejects.toThrow("hasn't arrived");
     id++;
     const both = await wait(() => {
       put("diary.txt", "private", null);
@@ -57,7 +57,27 @@ describe("waitForDownload", () => {
         put("one.pdf", "x", undefined);
         put("two.pdf", "x", undefined);
       }, 300)
-    ).rejects.toThrow("wasn't downloaded");
+    ).rejects.toThrow("hasn't arrived");
+  });
+
+  it("answers soon, keeps waiting, and finds a file that arrived after the answer without opening the browser again", async () => {
+    let opened = 0;
+    const open = () => void opened++;
+    await expect(wait(open, 5000, 60)).rejects.toThrow("hasn't arrived");
+    put("late.pdf", "x", GOOGLE);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect((await wait(open)).name).toBe("late.pdf");
+    expect(opened).toBe(1);
+  });
+
+  it("opens the page again when asked again and there is still no file, as after choosing the wrong account", async () => {
+    let opened = 0;
+    const open = () => {
+      if (++opened === 2) put("right account.pdf", "x", GOOGLE);
+    };
+    await expect(wait(open, 5000, 60)).rejects.toThrow("choose another one");
+    expect((await wait(open)).name).toBe("right account.pdf");
+    expect(opened).toBe(2);
   });
 
   it("opens the browser once when the app asks again during a slow login, and again after a failure", async () => {

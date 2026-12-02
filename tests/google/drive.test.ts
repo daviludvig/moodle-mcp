@@ -56,7 +56,8 @@ describe("readGoogleFile", () => {
   ])("uses the user's own browser when Google %s", async (_name, init, url) => {
     answer("", init, url);
     expect(await readGoogleFile(link)).toMatchObject({ savedAt: "/downloads/ID.docx" });
-    expect(browser.opened).toEqual([link.download]);
+    // The account chooser first, then the download.
+    expect(browser.opened).toEqual([`https://accounts.google.com/AccountChooser?continue=${encodeURIComponent(link.download)}`]);
   });
 
   it("says when the file is gone, a video, or has no private download", async () => {
