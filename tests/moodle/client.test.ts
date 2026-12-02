@@ -16,6 +16,8 @@ import {
   getEnrolledCourses,
   isCurrentCourse,
   resetSession,
+  resolveCourseIds,
+  uploadDraftFile,
 } from "../../src/moodle/client.js";
 
 let storePath: string;
@@ -303,5 +305,55 @@ describe("isCurrentCourse", () => {
   it("drops ended and future courses", () => {
     expect(isCurrentCourse({ startdate: now - 100, enddate: now - 1 }, now)).toBe(false);
     expect(isCurrentCourse({ startdate: now + 100, enddate: now + 200 }, now)).toBe(false);
+  });
+});
+
+describe("uploadDraftFile", () => {
+  beforeEach(() => {
+    process.env.MOODLE_TOKEN = "token";
+  });
+
+  it("sends the file in the request body and returns the upload area's id", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse([{ itemid: 55, filename: "a.txt" }]));
+
+    expect(await uploadDraftFile("a.txt", new TextEncoder().encode("hi"), "/sub/", 55)).toBe(55);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://moodle.example.edu/webservice/upload.php"); // no token in the URL
+    const form = init.body as FormData;
+    expect([form.get("token"), form.get("filepath"), form.get("itemid")]).toEqual(["token", "/sub/", "55"]);
+    expect(await (form.get("file") as File).text()).toBe("hi");
+  });
+
+  it.each([
+    ["the site refuses uploads", { error: "Web service file upload must be enabled", errorcode: "x" }, /must be enabled/],
+    ["the file is too big for the site", [{ filename: "a.txt", errortype: "fileoversized", error: "Too big" }], /a\.txt: Too big/],
+    ["nothing arrived", [], /no file received/],
+  ])("says why when %s", async (_name, body, message) => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(body));
+    await expect(uploadDraftFile("a.txt", new Uint8Array(1))).rejects.toThrow(message);
+  });
+});
+
+describe("resolveCourseIds", () => {
+  const day = 86400;
+  const now = Math.floor(Date.now() / 1000);
+  const courses = (...list: object[]) =>
+    fetchMock.mockResolvedValueOnce(jsonResponse({ userid: 1 })).mockResolvedValueOnce(jsonResponse(list));
+  beforeEach(() => {
+    process.env.MOODLE_TOKEN = "token";
+  });
+
+  it("uses the ids it was given without asking Moodle", async () => {
+    expect(await resolveCourseIds([3, 4])).toEqual([3, 4]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("falls back to this semester's courses, or to all of them between semesters", async () => {
+    courses({ id: 1, startdate: now - 400 * day, enddate: 0 }, { id: 2, startdate: now - 30 * day, enddate: 0 });
+    expect(await resolveCourseIds([])).toEqual([2]);
+    resetSession();
+    courses({ id: 1, startdate: now - 400 * day, enddate: 0 });
+    expect(await resolveCourseIds()).toEqual([1]);
   });
 });
