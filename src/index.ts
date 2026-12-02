@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { config } from "dotenv";
+import fs from "node:fs";
 import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -46,7 +47,8 @@ Where to start:
 - Attendance / absences ("how many classes did I miss"): moodle_get_attendance.
 Course ids come from moodle_list_courses. Tools that take no courseids cover this semester's courses. Timestamps are Unix seconds.`;
 
-const server = new McpServer({ name: "moodle-mcp", version: "0.2.0" }, { instructions: INSTRUCTIONS });
+const pkg = JSON.parse(fs.readFileSync(path.join(projectRoot, "package.json"), "utf-8"));
+const server = new McpServer({ name: "moodle-mcp", version: pkg.version }, { instructions: INSTRUCTIONS });
 
 registerAuthTools(server);
 registerCourseTools(server);

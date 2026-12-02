@@ -2,13 +2,35 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
 
 # Every job runs the unit tests, then e2e/login-flow.mjs: the real MCP server, a real browser and
 # the OS's own moodlemcp:// dispatch, against a mock Moodle login (see the file header).
+# Branch protection requires these job names: keep them.
 jobs:
-  # Keep this job's name: branch protection on main requires "build-lint-test".
+  # Required on main: only release/* branches merge into main, with a version that isn't stable yet.
+  release-pr:
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check the branch and the version
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          case "$HEAD_REF" in
+            release/*) ;;
+            *) echo "::error::Only release/* branches merge into main. Open this PR against develop (see CONTRIBUTING.md)."; exit 1 ;;
+          esac
+          version=$(node -p "require('./package.json').version")
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "::error::v$version is already stable. Bump the version on develop first (see CONTRIBUTING.md)."
+            exit 1
+          fi
+
   build-lint-test:
     runs-on: windows-latest
     steps:
