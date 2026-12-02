@@ -1,16 +1,35 @@
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   acceptCallback,
   browserCommand,
-  CALLBACK_PATH,
   linuxDesktopEntry,
   linuxLauncherScript,
   macHandlerScript,
   openInBrowser,
   registerUrlHandler,
+  windowsLauncher,
 } from "../../src/auth/sso.js";
+import { CALLBACK_PATH } from "../../src/env.js";
+
+describe.runIf(process.platform === "win32")("windowsLauncher", () => {
+  it("runs the handler when the path has spaces and accents, like C:\\Users\\João", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "João Ünï "));
+    const out = path.join(dir, "out.txt");
+    const handler = path.join(dir, "handler.cjs");
+    fs.writeFileSync(handler, `require("fs").writeFileSync(${JSON.stringify(out)}, process.argv[2])`);
+    // Same launcher, but waiting for node to finish (it normally returns at once).
+    const script = windowsLauncher(process.execPath, handler).toString("utf16le").replace("0, False", "0, True");
+    fs.writeFileSync(path.join(dir, "launcher.vbs"), script, "utf16le");
+    execFileSync("wscript.exe", ["//B", path.join(dir, "launcher.vbs"), "moodlemcp://token=x"]);
+    expect(fs.readFileSync(out, "utf-8")).toBe("moodlemcp://token=x");
+    fs.rmSync(dir, { recursive: true });
+  }, 20_000);
+});
 
 describe("linuxDesktopEntry", () => {
   it("points the scheme at the launcher without quotes (generic xdg-open keeps them literally)", () => {
