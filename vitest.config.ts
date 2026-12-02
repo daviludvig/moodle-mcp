@@ -10,6 +10,8 @@ const LOGIC_FILE_THRESHOLD = { statements: 80, branches: 80, functions: 80, line
 
 export default defineConfig({
   test: {
+    // The Windows token store starts PowerShell for each read and write, slow on a cold CI machine.
+    testTimeout: 30_000,
     coverage: {
       provider: "v8",
       reporter: ["text", "lcov", "html"],
