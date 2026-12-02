@@ -34,7 +34,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node -e \"fs.cpSync('node_modules/pdfjs-dist/cmaps','dist/cmaps',{recursive:true})\"",
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
     "login": "node dist/cli/login.js",
@@ -47,6 +47,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "chardet": "^2.2.0",
     "dotenv": "^17.4.2",
     "unpdf": "^2.2.3",
     "zod": "^4.6.7"
@@ -56,6 +57,7 @@
     "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^10.16.0",
+    "pdfjs-dist": "^6.5.438",
     "tsx": "^4.23.15",
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.74.0",

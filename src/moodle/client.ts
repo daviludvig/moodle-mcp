@@ -155,6 +155,7 @@ export async function callMoodleFunction<T = unknown>(
     wstoken: token,
     wsfunction,
     moodlewsrestformat: "json",
+    moodlewssettingfilter: "1", // apply the site's text filters, like the app: multi-language names come in one language
   });
 
   if (isMoodleError(body)) {
