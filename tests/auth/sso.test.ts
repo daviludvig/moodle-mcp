@@ -13,6 +13,7 @@ import {
   openInBrowser,
   registerUrlHandler,
   windowsLauncher,
+  writeIfChanged,
 } from "../../src/auth/sso.js";
 import { CALLBACK_PATH } from "../../src/env.js";
 
@@ -29,6 +30,20 @@ describe.runIf(process.platform === "win32")("windowsLauncher", () => {
     expect(fs.readFileSync(out, "utf-8")).toBe("moodlemcp://token=x");
     fs.rmSync(dir, { recursive: true });
   }, 20_000);
+});
+
+describe("writeIfChanged", () => {
+  it("doesn't touch a file that already has the content, which may be in use", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "launcher-"));
+    const file = path.join(dir, "launcher.vbs");
+    writeIfChanged(file, Buffer.from("one"));
+    fs.chmodSync(file, 0o444); // writing to it fails, as while it is in use
+    expect(() => writeIfChanged(file, Buffer.from("one"))).not.toThrow();
+    fs.chmodSync(file, 0o644);
+    writeIfChanged(file, Buffer.from("two"));
+    expect(fs.readFileSync(file, "utf-8")).toBe("two");
+    fs.rmSync(dir, { recursive: true });
+  });
 });
 
 describe("linuxDesktopEntry", () => {
