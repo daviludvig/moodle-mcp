@@ -128,11 +128,11 @@ export function registerUrlHandler(): void {
 }
 
 /**
- * $BROWSER as a command line, the convention xdg-open, Python and git follow: the first entry of
- * the list, "quoted" parts kept whole, %s replaced by the URL (appended if absent).
+ * $BROWSER as a command line, as xdg-open, Python and git read it: "quoted" parts kept whole,
+ * %s replaced by the URL (appended if absent). Not split as a list: arguments may contain ":".
  */
 export function browserCommand(browser: string, url: string): [string, string[]] {
-  const parts = [...browser.split(path.delimiter)[0].matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
+  const parts = [...browser.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
   const args = parts.slice(1).map((p) => p.replace("%s", url));
   if (!parts.slice(1).some((p) => p.includes("%s"))) args.push(url);
   return [parts[0], args];

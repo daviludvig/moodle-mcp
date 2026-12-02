@@ -46,6 +46,13 @@ describe("browserCommand", () => {
     ]);
   });
 
+  it("keeps arguments that contain colons intact", () => {
+    expect(browserCommand("chromium --proxy-server=http://p:8080 %s", "http://x")).toEqual([
+      "chromium",
+      ["--proxy-server=http://p:8080", "http://x"],
+    ]);
+  });
+
   it("appends the URL after other arguments when there is no %s", () => {
     expect(browserCommand("chromium --incognito", "http://x")).toEqual(["chromium", ["--incognito", "http://x"]]);
   });
