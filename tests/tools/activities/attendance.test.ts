@@ -3,15 +3,15 @@ import { attendanceHtmlToText, failureKey, openSessionIds } from "../../../src/t
 
 // Shape copied from a live mod_attendance mobile_view_activity response.
 const summary = `<div class="attendance_mobile_view_page">
-  <ion-row><ion-col>{{ 'plugin.mod_attendance.sessionscompleted' | translate }}</ion-col><ion-col>24</ion-col></ion-row>
-  <ion-row><ion-col>{{ 'plugin.mod_attendance.percentagesessionscompleted' | translate }}</ion-col><ion-col>81,3%</ion-col></ion-row>
+  <ion-row><ion-col>{{ 'plugin.mod_attendance.sessionscompleted' | translate }}</ion-col><ion-col>20</ion-col></ion-row>
+  <ion-row><ion-col>{{ 'plugin.mod_attendance.percentagesessionscompleted' | translate }}</ion-col><ion-col>92,5%</ion-col></ion-row>
 </div>`;
 
 describe("attendanceHtmlToText", () => {
   it("turns translation placeholders into readable labels", () => {
     const text = attendanceHtmlToText(summary);
-    expect(text).toContain("sessionscompleted: 24");
-    expect(text).toContain("percentagesessionscompleted: 81,3%");
+    expect(text).toContain("sessionscompleted: 20");
+    expect(text).toContain("percentagesessionscompleted: 92,5%");
     expect(text).not.toContain("{{");
   });
 });
@@ -20,7 +20,7 @@ describe("attendanceHtmlToText", () => {
 // renders for a session the student can still mark, with values filled in.
 const openSession = (sessid: number) =>
   `<ion-button core-site-plugins-new-content component="mod_attendance" method="mobile_user_form" ` +
-  `[args]="{cmid: 1579780, courseid: 42, sessid: ${sessid}, timestamp: 1796168530}">` +
+  `[args]="{cmid: 1234, courseid: 42, sessid: ${sessid}, timestamp: 1796168530}">` +
   `{{ 'plugin.mod_attendance.submitattendance' | translate }}</ion-button>`;
 
 describe("openSessionIds", () => {
