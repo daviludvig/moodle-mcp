@@ -84,6 +84,52 @@ export function registerPrompts(server: McpServer): void {
   );
 
   server.registerPrompt(
+    "flashcards",
+    {
+      title: "Flashcards for Anki",
+      description: "Question and answer cards made from the course's own material, as a file Anki imports.",
+      argsSchema: {
+        course: z.string().describe("Course name"),
+        topic: z.string().describe("Topic, chapter or exam"),
+        cards: z.string().optional().describe("How many cards. Defaults to 20."),
+      },
+    },
+    ({ course, topic, cards }) =>
+      prompt(
+        `Make ${cards || "20"} flashcards on "${topic}" from the course "${course}".
+1. Find the course with moodle_list_courses (prefer the current semester) and call moodle_get_course_contents to see which items cover the topic. If the names don't show it, call moodle_search_materials with search_inside_files.
+2. Read that material with moodle_read_activity or moodle_read_file. Write cards only from what it says. If it covers less than I asked for, make fewer cards and tell me.
+3. One idea per card: a question that can be answered from memory, and a short answer. Prefer definitions, differences, steps and "why" over trivia. Don't repeat cards.
+4. Give them as tab-separated text that Anki imports (File > Import), with no tabs or line breaks inside a field:
+#separator:tab
+#columns:Front	Back	Source
+question	answer	file name, page or slide
+If you can create files, save it as a .txt file and tell me where; otherwise put it in one code block.`
+      )
+  );
+
+  server.registerPrompt(
+    "practice_exam",
+    {
+      title: "Practice exam",
+      description: "Questions like the real exam's, from the material it covers, with the answers at the end.",
+      argsSchema: {
+        course: z.string().describe("Course name"),
+        exam: z.string().optional().describe("Which exam, e.g. 'second exam'. Defaults to the next one."),
+      },
+    },
+    ({ course, exam }) =>
+      prompt(
+        `Give me a practice exam for ${exam ? `"${exam}"` : "the next exam"} of the course "${course}".
+1. Find the course with moodle_list_courses (prefer the current semester). Find out what the exam covers and its format: the exam's own item and the course documents (moodle_get_course_contents, then moodle_read_activity) and moodle_get_announcements. Tell me what you found and where; if the topics aren't stated anywhere, say what you assumed.
+2. Read the material for those topics with moodle_read_activity or moodle_read_file.
+3. See how this teacher asks: past exams or exercise lists in the course, and my own reviews (moodle_get_quizzes, moodle_get_quiz_attempts, then moodle_get_quiz_attempt_review).
+4. Write 8 to 12 new questions with points, in the same style and covering all the topics. Don't copy past questions, and don't show any answer yet.
+5. After the questions, offer two options: I answer and you correct me, or you show the answers. Each answer cites the file and page it comes from.`
+      )
+  );
+
+  server.registerPrompt(
     "assignment_help",
     {
       title: "Help me with an assignment",
