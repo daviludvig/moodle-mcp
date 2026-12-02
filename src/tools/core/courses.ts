@@ -113,7 +113,10 @@ export function registerCourseTools(server: McpServer): void {
       inputSchema: {},
     },
     async () => {
-      const info = await callMoodleFunction("core_webservice_get_site_info");
+      // Only these fields: the rest includes userprivateaccesskey, a secret that opens the user's files.
+      const { userid, username, fullname, sitename, siteurl, release } =
+        await callMoodleFunction<Record<string, unknown>>("core_webservice_get_site_info");
+      const info = { userid, username, fullname, sitename, siteurl, release };
       return { content: [{ type: "text", text: JSON.stringify(info, null, 2) }] };
     }
   );
