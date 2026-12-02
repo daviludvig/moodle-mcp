@@ -40,7 +40,7 @@ Claude Desktop, VS Code, Cursor or another app: [see here](docs/help.md#claude-d
 - *"How is the final grade computed in Computer Networks?"*
 - *"Which slides explain interpolation?"*
 - *"What's my attendance in each course?"*
-- *"Find the exam dates in the syllabus and add them to my Google Calendar."*
+- *"Find the exam dates in the syllabus and add them to my Google Calendar (or Outlook)."*
 - *"Download every file from Operating Systems."*
 
 It only reads your Moodle. The one exception is marking your attendance, and only when you ask.

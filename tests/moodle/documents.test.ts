@@ -1,6 +1,6 @@
 import { deflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { documentKind, documentPages, unzip } from "../../src/moodle/documents.js";
+import { documentKind, documentPages, pdfPages, unzip } from "../../src/moodle/documents.js";
 
 /** A minimal zip archive (what .docx and .pptx files are), deflated or stored. */
 function zip(files: Record<string, string>, deflate = true): Uint8Array {
@@ -38,6 +38,31 @@ function zip(files: Record<string, string>, deflate = true): Uint8Array {
   return Buffer.concat([...parts, directory, end]);
 }
 
+/** A minimal PDF with one line of text per page. */
+function pdf(lines: string[]): Uint8Array {
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    `<< /Type /Pages /Count ${lines.length} /Kids [${lines.map((_, i) => `${4 + i * 2} 0 R`).join(" ")}] >>`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ...lines.flatMap((line, i) => {
+      const content = `BT /F1 12 Tf 10 50 Td (${line}) Tj ET`;
+      return [
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 100] /Resources << /Font << /F1 3 0 R >> >> /Contents ${5 + i * 2} 0 R >>`,
+        `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+      ];
+    }),
+  ];
+  let out = "%PDF-1.4\n";
+  const offsets = objects.map((body, i) => {
+    const at = out.length;
+    out += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return at;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`;
+  return Buffer.from(`${out}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+}
+
 const slide = (text: string) => `<p:sld><p:txBody><a:p><a:r><a:t>${text}</a:t></a:r></a:p><a:p><a:r><a:t>second line</a:t></a:r></a:p></p:txBody></p:sld>`;
 
 describe("documentKind", () => {
@@ -63,6 +88,20 @@ describe("unzip", () => {
 
   it("rejects something that isn't a zip archive", () => {
     expect(() => unzip(Buffer.from("not a zip archive at all, just text"), () => true)).toThrow(/zip/);
+  });
+});
+
+describe("pdfPages", () => {
+  const book = pdf(["Page one", "Page two", "Page three", "Page four"]);
+
+  it("reads every page, or only the ones asked for", async () => {
+    expect(await documentPages("pdf", book)).toEqual(["Page one", "Page two", "Page three", "Page four"]);
+    expect(await pdfPages(book, { from: 2, to: 3 })).toEqual({ totalPages: 4, pages: ["Page two", "Page three"] });
+    expect(await pdfPages(book, { from: 4, to: 99 })).toEqual({ totalPages: 4, pages: ["Page four"] });
+  });
+
+  it("stops after the page that reaches the limit", async () => {
+    expect(await pdfPages(book, { maxChars: 10 })).toEqual({ totalPages: 4, pages: ["Page one", "Page two"] });
   });
 });
 

@@ -99,7 +99,7 @@ try {
   const assignments = await call("moodle_get_assignments", { courseids });
   await callFirst("moodle_get_submission_status", assignments.courses.flatMap((c) => c.assignments), (a) => ({ assignid: a.id }));
   await call("moodle_get_calendar_events");
-  await call("moodle_add_to_google_calendar");
+  await call("moodle_add_to_calendar");
   await call("moodle_get_course_timeline", { classification: "past" });
   await call("moodle_get_recent_items");
   await call("moodle_get_grades");

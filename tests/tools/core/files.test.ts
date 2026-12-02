@@ -4,6 +4,7 @@ import {
   fileNameFromUrl,
   mapWithin,
   matchedTerms,
+  parsePageRange,
   parseQuery,
   searchableFiles,
   searchCourseContents,
@@ -126,6 +127,19 @@ describe("excerptAround", () => {
 
   it("keeps short texts whole", () => {
     expect(excerptAround("Prova  na\nsexta", ["prova"])).toBe("Prova na sexta");
+  });
+});
+
+describe("parsePageRange", () => {
+  it("reads a range, a single page or nothing", () => {
+    expect(parsePageRange("120-160")).toEqual({ from: 120, to: 160 });
+    expect(parsePageRange("7")).toEqual({ from: 7, to: 7 });
+    expect(parsePageRange()).toEqual({ from: 1, to: Infinity });
+  });
+
+  it("rejects page 0 and backwards ranges", () => {
+    expect(() => parsePageRange("0-3")).toThrow("Invalid page range");
+    expect(() => parsePageRange("9-3")).toThrow("Invalid page range");
   });
 });
 
