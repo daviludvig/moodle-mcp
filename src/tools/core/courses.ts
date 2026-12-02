@@ -10,6 +10,7 @@ export interface CourseModuleContent {
   fileurl?: string;
   filesize?: number;
   mimetype?: string;
+  timemodified?: number;
 }
 
 export interface CourseModule {
@@ -59,6 +60,37 @@ export function extractModuleFiles(sections: CourseSection[], sectionid?: number
     }
   }
   return files;
+}
+
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}...` : text);
+const MAX_FILES_LISTED_PER_ITEM = 15;
+
+/**
+ * The course page as a compact outline: sections, then each item's name, type, cmid, a short
+ * description and its files. Enough for the model to tell, by meaning and in any language, which
+ * items probably hold an answer, without the size of core_course_get_contents' raw JSON.
+ */
+export function courseOutline(sections: CourseSection[]): string {
+  const lines: string[] = [];
+  for (const section of sections) {
+    lines.push(`## ${section.name || "(untitled section)"} (section ${section.id})`);
+    const summary = htmlToText(section.summary ?? "").replace(/\s+/g, " ");
+    if (summary) lines.push(clip(summary, 300));
+    for (const mod of section.modules) {
+      const description = htmlToText(mod.description ?? "").replace(/\s+/g, " ");
+      lines.push(`- ${mod.name} [${mod.modname}, cmid ${mod.id}]${description ? `: ${clip(description, 200)}` : ""}`);
+      const files = (mod.contents ?? []).filter((f) => f.fileurl);
+      for (const f of files.slice(0, MAX_FILES_LISTED_PER_ITEM)) {
+        const size = f.filesize ? ` (${Math.max(1, Math.round(f.filesize / 1024))} KB)` : "";
+        lines.push(f.type === "url" ? `  - link: ${f.fileurl}` : `  - ${f.filename}${size}: ${f.fileurl}`);
+      }
+      if (files.length > MAX_FILES_LISTED_PER_ITEM) {
+        lines.push(`  - ...and ${files.length - MAX_FILES_LISTED_PER_ITEM} more files (moodle_get_module_files)`);
+      }
+    }
+    lines.push("");
+  }
+  return lines.join("\n").trim();
 }
 
 interface CourseByField {
@@ -139,15 +171,19 @@ export function registerCourseTools(server: McpServer): void {
     {
       title: "Course content/lessons",
       description:
-        "Returns the sections, lessons, materials and activities of a specific Moodle course. Each " +
-        "module's id is its cmid: pass it to moodle_read_activity to read that item.",
+        "Outline of a course page: every section and item (name, type, cmid, short description) " +
+        "and their files with URLs. Use it to answer questions about how a course works (grading, " +
+        "exam dates, rules, bibliography...): judge from the names and sections which documents " +
+        "probably hold the answer (a syllabus, a schedule, a first-day slide deck, in whatever " +
+        "language the course uses), then read them with moodle_read_activity (cmid) or " +
+        "moodle_read_file (url).",
       inputSchema: {
         courseid: z.number().describe("Numeric course ID (obtained via moodle_list_courses)"),
       },
     },
     async ({ courseid }) => {
-      const contents = await callMoodleFunction("core_course_get_contents", { courseid });
-      return { content: [{ type: "text", text: JSON.stringify(contents, null, 2) }] };
+      const sections = await callMoodleFunction<CourseSection[]>("core_course_get_contents", { courseid });
+      return { content: [{ type: "text", text: courseOutline(sections) }] };
     }
   );
 

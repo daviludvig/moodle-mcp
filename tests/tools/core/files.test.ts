@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { excerptAround, fileNameFromUrl, searchCourseContents, searchDiscussions, uniquePath } from "../../../src/tools/core/files.js";
+import {
+  excerptAround,
+  fileNameFromUrl,
+  mapWithin,
+  matchedTerms,
+  parseQuery,
+  searchableFiles,
+  searchCourseContents,
+  searchDiscussions,
+  searchPages,
+  uniquePath,
+} from "../../../src/tools/core/files.js";
 
 describe("fileNameFromUrl", () => {
   it("decodes the last path segment", () => {
@@ -115,5 +126,109 @@ describe("excerptAround", () => {
 
   it("keeps short texts whole", () => {
     expect(excerptAround("Prova  na\nsexta", ["prova"])).toBe("Prova na sexta");
+  });
+});
+
+describe("parseQuery and matchedTerms", () => {
+  it("splits alternatives on | and normalizes case and accents", () => {
+    expect(parseQuery("Média Final | final grade |  ")).toEqual([["media", "final"], ["final", "grade"]]);
+  });
+
+  it("matches when every word of some alternative starts a word of the text", () => {
+    const alternatives = parseQuery("media final | final grade");
+    expect(matchedTerms("A média final das provas", alternatives)).toEqual(["media", "final"]);
+    expect(matchedTerms("Your final grade is", alternatives)).toEqual(["final", "grade"]);
+    expect(matchedTerms("multimedia, finalmente", alternatives)).toBeUndefined();
+    expect(matchedTerms("As provas", parseQuery("prova"))).toEqual(["prova"]);
+  });
+
+  it("treats regex characters in a query literally", () => {
+    expect(matchedTerms("nota (P1+P2)/2", parseQuery("(p1+p2)/2"))).toEqual(["(p1+p2)/2"]);
+  });
+});
+
+describe("searchPages", () => {
+  it("returns matching pages with numbers and flags the ones with the words together", () => {
+    const pages = ["Capa", "A média de todos os alunos, no final do curso", "Média final = (P1 + P2) / 2"];
+    expect(searchPages(pages, "media final")).toEqual([
+      { page: 2, exact: undefined, excerpt: "A média de todos os alunos, no final do curso" },
+      { page: 3, exact: true, excerpt: "Média final = (P1 + P2) / 2" },
+    ]);
+  });
+
+  it("omits the page number for single-page documents", () => {
+    expect(searchPages(["Prova 1 dia 10"], "prova")).toEqual([{ page: undefined, exact: undefined, excerpt: "Prova 1 dia 10" }]);
+  });
+});
+
+describe("searchDiscussions with replies", () => {
+  const forum = { course: 7, name: "Dúvidas", cmid: 70 };
+  const thread = {
+    discussion: 600,
+    subject: "Dúvida sobre a prova",
+    message: "<p>Vale consulta?</p>",
+    userfullname: "Aluno",
+    created: 1_700_000_000,
+    numreplies: 2,
+    posts: [
+      { id: 1, subject: "Dúvida sobre a prova", message: "Vale consulta?", author: "Aluno", created: 1_700_000_000 },
+      { id: 2, subject: "Re: Dúvida sobre a prova", message: "Concordo", author: "Colega", created: 1_700_000_050 },
+      { id: 3, subject: "Re: Dúvida sobre a prova", message: "Sim, uma folha A4 de consulta.", author: "Prof. Ana", created: 1_700_000_100 },
+    ],
+  };
+
+  it("finds a phrase that is only in a reply and returns the reply's id and author", () => {
+    const [hit] = searchDiscussions(forum, [thread], "folha consulta");
+    expect(hit).toMatchObject({ discussionid: 600, postid: 3, author: "Prof. Ana" });
+    expect(hit.excerpt).toContain("uma folha A4 de consulta");
+  });
+
+  it("prefers a post whose text matches over replies that only repeat the subject", () => {
+    const [hit] = searchDiscussions(forum, [thread], "prova");
+    expect(hit).toMatchObject({ postid: undefined, author: "Aluno", matchingPosts: 3 });
+  });
+});
+
+describe("searchableFiles", () => {
+  it("keeps readable files under the size cap, with their modification time", () => {
+    const course = { id: 7, fullname: "C" };
+    const files = searchableFiles(course, [
+      {
+        id: 1,
+        name: "S",
+        modules: [
+          {
+            id: 9,
+            name: "Material",
+            modname: "folder",
+            contents: [
+              { type: "file", filename: "aula.pdf", fileurl: "https://m.edu/a", filesize: 1000, timemodified: 5 },
+              { type: "file", filename: "video.mp4", fileurl: "https://m.edu/v", filesize: 1000 },
+              { type: "file", filename: "huge.pdf", fileurl: "https://m.edu/h", filesize: 900 * 1024 * 1024 },
+              { type: "url", filename: "site", fileurl: "https://site.edu" },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(files).toEqual([{ course, cmid: 9, item: "Material", filename: "aula.pdf", url: "https://m.edu/a", timemodified: 5 }]);
+  });
+});
+
+describe("mapWithin", () => {
+  it("runs at most limit at a time and reports what the deadline left unstarted", async () => {
+    let running = 0;
+    let peak = 0;
+    const done: number[] = [];
+    const left = await mapWithin([1, 2, 3, 4, 5], 2, Date.now() + 60_000, async (n) => {
+      peak = Math.max(peak, ++running);
+      await new Promise((r) => setTimeout(r, 5));
+      running--;
+      done.push(n);
+    });
+    expect(left).toBe(0);
+    expect(peak).toBe(2);
+    expect(done.sort()).toEqual([1, 2, 3, 4, 5]);
+    expect(await mapWithin([1, 2, 3], 2, Date.now() - 1, async () => {})).toBe(3);
   });
 });

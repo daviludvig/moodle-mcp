@@ -1,6 +1,6 @@
 # Moodle MCP
 
-**Ask Claude about your Moodle:** deadlines, grades, your teachers' PDFs and announcements, attendance.
+**Ask your AI about your Moodle:** deadlines, grades, what's inside your teachers' PDFs and slides, announcements, attendance. Works with Claude, Codex, Gemini, GitHub Copilot, Cursor and any app that supports MCP.
 
 [![CI](https://github.com/daviludvig/moodle-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/daviludvig/moodle-mcp/actions/workflows/ci.yml)
 [![Windows | macOS | Linux](https://img.shields.io/badge/works%20on-Windows%20%7C%20macOS%20%7C%20Linux-informational)](#works-on-your-computer)
@@ -20,22 +20,28 @@ npm install -g github:daviludvig/moodle-mcp#stable
 
 This is the stable version. To try new features first, install the alpha with `#main` instead of `#stable` ([versions](https://github.com/daviludvig/moodle-mcp/releases)).
 
-**2.** Add it to Claude Code, with your Moodle's address (the one you open in the browser):
+**2.** Add it to your AI app, with your Moodle's address (the one you open in the browser). On Windows, write `cmd /c moodle-mcp` where these say `moodle-mcp`.
 
 ```bash
-# macOS / Linux
+# Claude Code
 claude mcp add moodle -s user -e MOODLE_URL=https://moodle.your-university.edu -- moodle-mcp
 
-# Windows
-claude mcp add moodle -s user -e MOODLE_URL=https://moodle.your-university.edu -- cmd /c moodle-mcp
+# Codex
+codex mcp add moodle --env MOODLE_URL=https://moodle.your-university.edu -- moodle-mcp
+
+# Gemini CLI
+gemini mcp add -s user -e MOODLE_URL=https://moodle.your-university.edu moodle moodle-mcp
+
+# GitHub Copilot CLI
+copilot mcp add moodle --env MOODLE_URL=https://moodle.your-university.edu -- moodle-mcp
 ```
 
-**3.** Ask something. The first time, a browser window opens: log in, and Claude carries on.
+**3.** Ask something. The first time, a browser window opens: log in, and your AI carries on.
 
 <details>
-<summary><b>Claude Desktop, VS Code, Cursor or another app</b></summary>
+<summary><b>Claude Desktop, VS Code (Copilot), Cursor or another app</b></summary>
 
-Add this server to the app's MCP config (Claude Desktop: **Settings → Developer → Edit Config**; VS Code: `.vscode/mcp.json`, under `"servers"`; Cursor: `~/.cursor/mcp.json`):
+Add this server to the app's MCP config (Claude Desktop: **Settings → Developer → Edit Config**; VS Code: `.vscode/mcp.json`, under `"servers"`; Cursor: `~/.cursor/mcp.json`; Gemini CLI: `~/.gemini/settings.json`):
 
 ```json
 {
@@ -49,6 +55,8 @@ Add this server to the app's MCP config (Claude Desktop: **Settings → Develope
 ```
 
 On Windows, use `"command": "cmd"` with `"args": ["/c", "moodle-mcp"]`. Then restart the app.
+
+**Codex** gives each tool 60 seconds, and the first login can take longer. Add `tool_timeout_sec = 300` under `[mcp_servers.moodle]` in `~/.codex/config.toml`, or just ask again after logging in. **Gemini CLI** only starts MCP servers in folders you have trusted.
 </details>
 
 To update, run the install command again. To uninstall: `npm uninstall -g moodle-mcp`.
@@ -57,12 +65,13 @@ To update, run the install command again. To uninstall: `npm uninstall -g moodle
 
 - *"What do I have to do this week?"*
 - *"What did the teachers announce in the last few days?"*
-- *"Find the syllabus of Computer Networks and tell me how the final grade is computed."*
+- *"How is the final grade computed in Computer Networks? When are the exams?"* (it reads the course page and the teacher's documents to find out)
+- *"Where did the teacher explain interpolation?"* (searches inside PDFs, slides, Word files and forum replies)
 - *"Read the statement of the next assignment in Software Engineering and make me a checklist."*
 - *"What's my attendance in each course? Am I close to the limit?"*
 - *"Download every file from Operating Systems to my computer."*
 
-In Claude Code you also get ready-made workflows: type `/` and pick one of `mcp__moodle__weekly_plan`, `whats_new`, `course_briefing`, `study_guide`, `assignment_help` or `grade_check`.
+Apps that support MCP prompts also get ready-made workflows (in Claude Code, type `/`): `mcp__moodle__weekly_plan`, `whats_new`, `course_briefing`, `study_guide`, `assignment_help` and `grade_check`.
 
 <details>
 <summary><b>Everything it can do</b></summary>
@@ -70,8 +79,8 @@ In Claude Code you also get ready-made workflows: type `/` and pick one of `mcp_
 | Area | Tools |
 |---|---|
 | **Start here** | `moodle_get_overview`: this semester's courses, pending work, deadlines, recent announcements and unread counts, in one call |
-| **Material** | `moodle_search_materials` (all courses and their forums, ignoring accents), `moodle_read_activity` (Page, Book, Label, File, Folder, URL, Assignment), `moodle_read_file` (PDF text by page, text, images), `moodle_download_course_files` |
-| **Courses** | `moodle_list_courses`, `moodle_get_course_info` (teachers, syllabus), `moodle_get_course_contents`, `moodle_get_module_files`, `moodle_get_course_updates` |
+| **Material** | `moodle_search_materials` (item names, forum posts and replies, and the text inside PDFs, slides and Word files; any language, ignoring accents), `moodle_read_activity` (Page, Book, Label, File, Folder, URL, Assignment), `moodle_read_file` (PDF, PowerPoint and Word text by page or slide, text, images), `moodle_download_course_files` |
+| **Courses** | `moodle_list_courses`, `moodle_get_course_info` (teachers, syllabus), `moodle_get_course_contents` (the course page as an outline), `moodle_get_module_files`, `moodle_get_course_updates` |
 | **Deadlines** | `moodle_get_pending_submissions`, `moodle_get_assignments`, `moodle_get_submission_status` (grade and feedback), `moodle_get_calendar_events`, `moodle_get_course_timeline`, `moodle_get_recent_items` |
 | **Grades** | `moodle_get_grades`, `moodle_get_course_completion`, `moodle_get_activities_completion`, `moodle_get_badges` |
 | **Messages** | `moodle_get_announcements`, `moodle_get_forums`, `moodle_get_forum_discussions`, `moodle_get_forum_posts`, `moodle_get_messages`, `moodle_get_conversation_messages`, `moodle_get_notifications`, `moodle_get_course_groups` |

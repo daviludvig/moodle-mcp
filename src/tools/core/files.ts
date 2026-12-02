@@ -2,14 +2,16 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { extractText } from "unpdf";
 import { z } from "zod";
+import { getMoodleUrl } from "../../env.js";
+import { cached } from "../../moodle/cache.js";
 import {
   callMoodleFunction,
   downloadMoodleFile,
   getCurrentCourses,
   getEnrolledCourses,
 } from "../../moodle/client.js";
+import { documentKind, documentPages } from "../../moodle/documents.js";
 import { htmlToText, normalizeForSearch, safeFileName } from "../../moodle/text.js";
 import { extractModuleFiles, type CourseSection } from "./courses.js";
 
@@ -19,6 +21,9 @@ const MAX_TEXT_CHARS = 100_000;
 const MAX_FILES_READ_PER_ACTIVITY = 30;
 const MAX_SEARCH_HITS = 50;
 const FORUM_DISCUSSIONS_SEARCHED = 100;
+const MAX_FILE_BYTES_SEARCHED = 25 * 1024 * 1024;
+// Stay under the clients' tool timeouts (Codex: 60 s); what's left is read on the next call.
+const SEARCH_TIME_BUDGET_MS = 35_000;
 const TEMP_DIR = path.join(os.tmpdir(), "moodle-mcp");
 
 /** Windows-safe local file name for a Moodle file URL. */
@@ -46,27 +51,24 @@ async function readFileContent(fileurl: string): Promise<Content[]> {
   fs.writeFileSync(localPath, bytes);
   const saved = `Saved to: ${localPath}`;
 
-  if (contentType.includes("pdf")) {
-    // pdf.js takes ownership of the buffer, so hand it a copy.
-    const { totalPages, text } = await extractText(bytes.slice(), { mergePages: false });
-    const body = text.map((page, i) => `--- Page ${i + 1} ---\n${page}`).join("\n\n");
-    const note = text.join("").trim()
-      ? ""
-      : "\nNo text layer found (probably a scanned PDF): open the saved file to read it as images.";
-    return [{ type: "text", text: `${name}\n${saved}\nPages: ${totalPages}${note}\n\n${truncate(body)}` }];
-  }
   if (contentType.startsWith("image/")) {
     return [
       { type: "text", text: `${name}\n${saved}` },
       { type: "image", data: Buffer.from(bytes).toString("base64"), mimeType: contentType.split(";")[0] },
     ];
   }
-  // Page and Book chapters come as index.html with no reliable content type.
-  if (contentType.includes("html") || /\.html?$/i.test(name)) {
-    return [{ type: "text", text: `${name}\n\n${truncate(htmlToText(new TextDecoder().decode(bytes)))}` }];
-  }
-  if (/^text\/|json|xml|csv/.test(contentType)) {
-    return [{ type: "text", text: `${name}\n${saved}\n\n${truncate(new TextDecoder().decode(bytes))}` }];
+  // Page and Book chapters come as index.html with no reliable content type, hence the name too.
+  const kind = documentKind(contentType, name);
+  if (kind) {
+    const pages = await documentPages(kind, bytes);
+    if (kind !== "pdf" && kind !== "pptx") return [{ type: "text", text: `${name}\n${saved}\n\n${truncate(pages[0])}` }];
+    const unit = kind === "pdf" ? "Page" : "Slide";
+    const body = pages.map((page, i) => `--- ${unit} ${i + 1} ---\n${page}`).join("\n\n");
+    const note =
+      kind === "pdf" && !pages.join("").trim()
+        ? "\nNo text layer found (probably a scanned PDF): open the saved file to read it as images."
+        : "";
+    return [{ type: "text", text: `${name}\n${saved}\n${unit}s: ${pages.length}${note}\n\n${truncate(body)}` }];
   }
   return [
     { type: "text", text: `${name}\n${saved}\nType: ${contentType}. This format can't be read inline; open the saved file.` },
@@ -83,27 +85,51 @@ export interface MaterialHit {
   files: Array<{ filename?: string; url: string }>;
 }
 
-/** Every query word must appear in the item's section, name, description or file names. */
+/**
+ * "média final | final grade" → [["media", "final"], ["final", "grade"]]: alternatives (synonyms,
+ * other languages), each a list of words that must all appear. Case and accents are ignored.
+ */
+export function parseQuery(query: string): string[][] {
+  return query
+    .split("|")
+    .map((alternative) => normalizeForSearch(alternative).split(/\s+/).filter(Boolean))
+    .filter((terms) => terms.length > 0);
+}
+
+/**
+ * The words of the first alternative whose words all start a word of `text` ("prova" finds
+ * "provas", "media" doesn't find "multimedia"), or undefined if none does.
+ */
+export function matchedTerms(text: string, alternatives: string[][]): string[] | undefined {
+  const haystack = normalizeForSearch(text);
+  return alternatives.find((terms) => terms.every((t) => wordStartIndex(haystack, t) >= 0));
+}
+
+/** Where `term` first appears at the start of a word in the normalized `haystack`, or -1. */
+function wordStartIndex(haystack: string, term: string): number {
+  const match = new RegExp(`(?:^|[^\\p{L}\\p{N}])(${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "u").exec(haystack);
+  return match ? match.index + match[0].length - match[1].length : -1;
+}
+
+/** Items whose section, name, description or file names contain every word of an alternative. */
 export function searchCourseContents(
   course: { id: number; fullname: string },
   sections: CourseSection[],
   query: string
 ): MaterialHit[] {
-  const terms = normalizeForSearch(query).split(/\s+/).filter(Boolean);
-  if (terms.length === 0) return [];
+  const alternatives = parseQuery(query);
+  if (alternatives.length === 0) return [];
   const hits: MaterialHit[] = [];
   for (const section of sections) {
     for (const mod of section.modules) {
-      const haystack = normalizeForSearch(
-        [
-          section.name,
-          htmlToText(section.summary ?? ""),
-          mod.name,
-          htmlToText(mod.description ?? ""),
-          ...(mod.contents ?? []).map((f) => f.filename ?? ""),
-        ].join(" ")
-      );
-      if (!terms.every((t) => haystack.includes(t))) continue;
+      const text = [
+        section.name,
+        htmlToText(section.summary ?? ""),
+        mod.name,
+        htmlToText(mod.description ?? ""),
+        ...(mod.contents ?? []).map((f) => f.filename ?? ""),
+      ].join(" ");
+      if (!matchedTerms(text, alternatives)) continue;
       hits.push({
         courseid: course.id,
         course: course.fullname,
@@ -124,40 +150,68 @@ export interface ForumHit {
   forumCmid: number;
   discussionid: number;
   subject: string;
+  /** Set when the match is in a reply. */
+  postid?: number;
   author?: string;
   posted: string;
   excerpt: string;
+  /** How many posts of this discussion match, when more than the one shown. */
+  matchingPosts?: number;
 }
 
-interface ForumDiscussion {
+export interface ForumPost {
+  id: number;
+  subject: string;
+  message: string;
+  author?: string;
+  created: number;
+}
+
+export interface ForumDiscussion {
   discussion: number;
   subject: string;
   message: string;
   userfullname?: string;
   created: number;
+  numreplies?: number;
+  timemodified?: number;
+  /** The whole thread, opening post first; filled in for discussions with replies. */
+  posts?: ForumPost[];
 }
 
 /** ~200 characters of `text` around the first query word found in it. */
 export function excerptAround(text: string, terms: string[]): string {
   const normalized = normalizeForSearch(text);
-  const at = Math.max(0, Math.min(...terms.map((t) => normalized.indexOf(t)).filter((i) => i >= 0)));
+  const at = Math.max(0, Math.min(...terms.map((t) => wordStartIndex(normalized, t)).filter((i) => i >= 0)));
   const start = Math.max(0, at - 80);
   const end = Math.min(text.length, at + 120);
   return `${start > 0 ? "..." : ""}${text.slice(start, end).replace(/\s+/g, " ").trim()}${end < text.length ? "..." : ""}`;
 }
 
-/** Discussions whose subject plus opening post contain every query word. */
+/**
+ * Discussions with a post (the opening post, or a reply when `posts` is filled in) whose subject
+ * and text contain every word of an alternative. One hit per discussion, preferring a post whose
+ * own text matches over one that only matches through its "Re: subject".
+ */
 export function searchDiscussions(
   forum: { course: number; name: string; cmid: number },
   discussions: ForumDiscussion[],
   query: string
 ): ForumHit[] {
-  const terms = normalizeForSearch(query).split(/\s+/).filter(Boolean);
-  if (terms.length === 0) return [];
+  const alternatives = parseQuery(query);
+  if (alternatives.length === 0) return [];
   return discussions.flatMap((d) => {
-    const text = `${d.subject}\n${htmlToText(d.message)}`;
-    const haystack = normalizeForSearch(text);
-    if (!terms.every((t) => haystack.includes(t))) return [];
+    const posts = d.posts ?? [
+      { id: 0, subject: d.subject, message: d.message, author: d.userfullname, created: d.created },
+    ];
+    const matching = posts.flatMap((p) => {
+      const body = htmlToText(p.message);
+      const terms = matchedTerms(`${p.subject}\n${body}`, alternatives);
+      return terms ? [{ post: p, body, terms, inBody: !!matchedTerms(body, alternatives) }] : [];
+    });
+    const best = matching.find((m) => m.inBody) ?? matching[0];
+    if (!best) return [];
+    const isReply = posts.indexOf(best.post) > 0;
     return [
       {
         courseid: forum.course,
@@ -165,11 +219,126 @@ export function searchDiscussions(
         forumCmid: forum.cmid,
         discussionid: d.discussion,
         subject: d.subject,
-        author: d.userfullname,
-        posted: new Date(d.created * 1000).toISOString(),
-        excerpt: excerptAround(text, terms),
+        postid: isReply ? best.post.id : undefined,
+        author: best.post.author,
+        posted: new Date(best.post.created * 1000).toISOString(),
+        excerpt: excerptAround(`${best.post.subject}\n${best.body}`, best.terms),
+        matchingPosts: matching.length > 1 ? matching.length : undefined,
       },
     ];
+  });
+}
+
+export interface FileHit {
+  courseid: number;
+  course: string;
+  cmid: number;
+  item: string;
+  filename: string;
+  url: string;
+  /** Page (PDF) or slide (PowerPoint) number; absent for single-page documents. */
+  page?: number;
+  /** The words appear together, as typed: these hits are listed first. */
+  exact?: boolean;
+  excerpt: string;
+}
+
+/**
+ * Pages of a document that contain every word of an alternative, with an excerpt. `exact` marks
+ * pages where some alternative's words appear together, in order (big books match scattered words).
+ */
+export function searchPages(pages: string[], query: string): Array<{ page?: number; exact?: boolean; excerpt: string }> {
+  const alternatives = parseQuery(query);
+  return pages.flatMap((text, i) => {
+    const terms = matchedTerms(text, alternatives);
+    if (!terms) return [];
+    const flat = text.replace(/\s+/g, " ");
+    const phrase = alternatives.find((a) => a.length > 1 && matchedTerms(flat, [[a.join(" ")]]));
+    return [
+      {
+        page: pages.length > 1 ? i + 1 : undefined,
+        exact: phrase ? true : undefined,
+        excerpt: phrase ? excerptAround(flat, [phrase.join(" ")]) : excerptAround(text, terms),
+      },
+    ];
+  });
+}
+
+/**
+ * Runs `fn` over `items`, `limit` at a time, starting nothing after `deadline`. Returns how many
+ * items were left unstarted.
+ */
+export async function mapWithin<T>(
+  items: T[],
+  limit: number,
+  deadline: number,
+  fn: (item: T) => Promise<void>
+): Promise<number> {
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length && Date.now() < deadline) await fn(items[next++]);
+  };
+  await Promise.all(Array.from({ length: limit }, worker));
+  return items.length - next;
+}
+
+interface SearchableFile {
+  course: { id: number; fullname: string };
+  cmid: number;
+  item: string;
+  filename: string;
+  url: string;
+  timemodified?: number;
+}
+
+/** Files of a course whose text can be extracted and that aren't too big to download. */
+export function searchableFiles(course: { id: number; fullname: string }, sections: CourseSection[]): SearchableFile[] {
+  return sections.flatMap((s) =>
+    s.modules.flatMap((m) =>
+      (m.contents ?? []).flatMap((f) =>
+        f.type === "file" &&
+        f.fileurl &&
+        (f.filesize ?? 0) <= MAX_FILE_BYTES_SEARCHED &&
+        documentKind(f.mimetype ?? "", f.filename ?? "")
+          ? [{ course, cmid: m.id, item: m.name, filename: f.filename ?? "", url: f.fileurl, timemodified: f.timemodified }]
+          : []
+      )
+    )
+  );
+}
+
+/** The text of a file, page by page, from the cache when it hasn't changed since. */
+function filePages(file: SearchableFile): Promise<string[]> {
+  return cached(`file|${file.url}|${file.timemodified ?? ""}`, async () => {
+    const { bytes, contentType } = await downloadMoodleFile(file.url);
+    const kind = documentKind(contentType, file.filename);
+    return kind ? documentPages(kind, bytes) : [];
+  });
+}
+
+interface DiscussionPost {
+  id: number;
+  subject: string;
+  message: string;
+  author?: { fullname?: string };
+  timecreated: number;
+}
+
+/** A discussion's posts, opening post first, from the cache when no one has posted since. */
+function discussionPosts(d: ForumDiscussion): Promise<ForumPost[]> {
+  return cached(`discussion|${getMoodleUrl()}|${d.discussion}|${d.timemodified ?? ""}`, async () => {
+    const res = await callMoodleFunction<{ posts: DiscussionPost[] }>("mod_forum_get_discussion_posts", {
+      discussionid: d.discussion,
+      sortby: "created",
+      sortdirection: "ASC",
+    });
+    return res.posts.map((p) => ({
+      id: p.id,
+      subject: p.subject,
+      message: htmlToText(p.message),
+      author: p.author?.fullname,
+      created: p.timecreated,
+    }));
   });
 }
 
@@ -301,18 +470,30 @@ export function registerFileTools(server: McpServer): void {
       title: "Search course materials and forums",
       description:
         "Finds course items (files, pages, assignments, links, any activity) whose section, name, " +
-        "description or file names contain all the given words, and forum discussions (announcements " +
-        "included) whose subject or opening post contains them, with an excerpt. Ignores case and " +
-        "accents. Searches this semester's courses unless courseids or all_courses is given. Use it " +
-        "for 'find the slides about recursion', 'week 3 material' or 'where did the teacher talk about X'. " +
-        "It does not look inside file contents: read the likely files with moodle_read_activity for that.",
+        "description or file names contain the words, and forum posts (announcements and replies " +
+        "included) that contain them, with an excerpt. With search_inside_files it also searches the " +
+        "text inside PDFs, slides (pptx), Word files and pages, returning the file and page. Ignores " +
+        "case and accents. Separate alternatives with |, in the language the course uses and in " +
+        "others: 'média final | nota final | final grade'. Searches this semester's courses unless " +
+        "courseids or all_courses is given.",
       inputSchema: {
-        query: z.string().min(1).describe("Words to look for, e.g. 'lista 2' or 'grafos slides'"),
+        query: z
+          .string()
+          .min(1)
+          .describe("Words that must all appear; | separates alternatives, e.g. 'prova 2 | exame 2 | exam 2'"),
         courseids: z.array(z.number()).optional().describe("Restrict to these course IDs"),
         all_courses: z.boolean().optional().describe("Also search past semesters. Defaults to false."),
+        search_inside_files: z
+          .boolean()
+          .optional()
+          .describe(
+            "Also search inside the files' text. The first search downloads the files (slower); later " +
+              "ones only download new or changed files. Defaults to false."
+          ),
       },
     },
-    async ({ query, courseids, all_courses }) => {
+    async ({ query, courseids, all_courses, search_inside_files }) => {
+      const deadline = Date.now() + SEARCH_TIME_BUDGET_MS;
       const enrolled = await getEnrolledCourses();
       const courses = courseids?.length
         ? enrolled.filter((c) => courseids.includes(c.id))
@@ -320,23 +501,21 @@ export function registerFileTools(server: McpServer): void {
           ? enrolled
           : await getCurrentCourses();
 
-      const results = await Promise.all(
-        courses.map(async (c) => {
-          const sections = await callMoodleFunction<CourseSection[]>("core_course_get_contents", { courseid: c.id });
-          return searchCourseContents({ id: c.id, fullname: String(c.fullname ?? c.id) }, sections, query);
-        })
+      const contents = await Promise.all(
+        courses.map(async (c) => ({
+          course: { id: c.id, fullname: String(c.fullname ?? c.id) },
+          sections: await callMoodleFunction<CourseSection[]>("core_course_get_contents", { courseid: c.id }),
+        }))
       );
-      const materials = results.flat();
+      const materials = contents.flatMap(({ course, sections }) => searchCourseContents(course, sections, query));
 
-      // shortcut: only each discussion's opening post is searched (replies would cost one call per
-      // discussion); upgrade to mod_forum_get_discussion_posts if replies matter.
       const forums = courses.length
         ? await callMoodleFunction<Array<{ id: number; course: number; name: string; cmid: number }>>(
             "mod_forum_get_forums_by_courses",
             { courseids: courses.map((c) => c.id) }
           )
         : [];
-      const forumResults = await Promise.all(
+      const threads = await Promise.all(
         forums.map(async (f) => {
           const res = await callMoodleFunction<{ discussions: ForumDiscussion[] }>("mod_forum_get_forum_discussions", {
             forumid: f.id,
@@ -344,13 +523,58 @@ export function registerFileTools(server: McpServer): void {
             page: 0,
             perpage: FORUM_DISCUSSIONS_SEARCHED,
           });
-          return searchDiscussions(f, res.discussions, query);
+          return { forum: f, discussions: res.discussions };
         })
       );
-      const forumPosts = forumResults.flat();
+      // Replies need one call per discussion: only for discussions that have them, and cached.
+      const withReplies = threads.flatMap((t) => t.discussions.filter((d) => (d.numreplies ?? 0) > 0));
+      const repliesLeft = await mapWithin(withReplies, 6, deadline, async (d) => {
+        try {
+          d.posts = await discussionPosts(d);
+        } catch {
+          // the opening post is still searched
+        }
+      });
+      const forumPosts = threads.flatMap((t) => searchDiscussions(t.forum, t.discussions, query));
 
-      if (materials.length + forumPosts.length === 0) {
-        const text = `Nothing matched "${query}" in ${courses.length} course(s). Try fewer or different words, or all_courses: true.`;
+      const insideFiles: FileHit[] = [];
+      let filesLeft = 0;
+      const unreadable: string[] = [];
+      if (search_inside_files) {
+        const files = contents.flatMap(({ course, sections }) => searchableFiles(course, sections));
+        filesLeft = await mapWithin(files, 4, deadline, async (f) => {
+          try {
+            for (const hit of searchPages(await filePages(f), query)) {
+              insideFiles.push({
+                courseid: f.course.id,
+                course: f.course.fullname,
+                cmid: f.cmid,
+                item: f.item,
+                filename: f.filename,
+                url: f.url,
+                ...hit,
+              });
+            }
+          } catch (err) {
+            unreadable.push(`${f.filename}: ${err instanceof Error ? err.message : String(err)}`);
+          }
+        });
+      }
+
+      const notes = [
+        repliesLeft ? `${repliesLeft} forum discussion(s) had their replies skipped (time limit).` : "",
+        filesLeft
+          ? `${filesLeft} file(s) not searched yet (time limit). Call again with the same query: files ` +
+            "already read are cached, so the next call continues where this one stopped."
+          : "",
+        unreadable.length ? `Could not read: ${unreadable.slice(0, 10).join("; ")}` : "",
+      ].filter(Boolean);
+
+      if (materials.length + forumPosts.length + insideFiles.length === 0) {
+        const tips = search_inside_files
+          ? "Try other words, alternatives with |, or all_courses: true."
+          : "Try other words, alternatives with |, or search_inside_files: true.";
+        const text = [`Nothing matched "${query}" in ${courses.length} course(s). ${tips}`, ...notes].join("\n");
         return { content: [{ type: "text", text }] };
       }
       const more = (n: number) => (n > MAX_SEARCH_HITS ? `${n - MAX_SEARCH_HITS} more: narrow the query` : undefined);
@@ -359,6 +583,11 @@ export function registerFileTools(server: McpServer): void {
         moreMaterials: more(materials.length),
         forumPosts: forumPosts.slice(0, MAX_SEARCH_HITS),
         moreForumPosts: more(forumPosts.length),
+        insideFiles: search_inside_files
+          ? insideFiles.sort((a, b) => Number(!!b.exact) - Number(!!a.exact)).slice(0, MAX_SEARCH_HITS)
+          : undefined,
+        moreInsideFiles: more(insideFiles.length),
+        notes: notes.length ? notes : undefined,
       };
       return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }] };
     }
