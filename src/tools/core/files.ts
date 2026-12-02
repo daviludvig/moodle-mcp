@@ -11,7 +11,7 @@ import {
   getCurrentCourses,
   getEnrolledCourses,
 } from "../../moodle/client.js";
-import { documentKind, documentPages } from "../../moodle/documents.js";
+import { documentKind, documentPages, pdfPages } from "../../moodle/documents.js";
 import { htmlToText, normalizeForSearch, safeFileName } from "../../moodle/text.js";
 import { extractModuleFiles, type CourseSection } from "./courses.js";
 
@@ -42,8 +42,16 @@ function truncate(text: string): string {
     : text;
 }
 
+/** "120-160" or "120" → the first and last page; the whole document when omitted. */
+export function parsePageRange(range?: string): { from: number; to: number } {
+  if (!range) return { from: 1, to: Infinity };
+  const [from, to = from] = range.split("-").map(Number);
+  if (from < 1 || to < from) throw new Error(`Invalid page range "${range}".`);
+  return { from, to };
+}
+
 /** Downloads one Moodle file and turns it into something the model can read. */
-async function readFileContent(fileurl: string): Promise<Content[]> {
+async function readFileContent(fileurl: string, range?: string): Promise<Content[]> {
   const { bytes, contentType } = await downloadMoodleFile(fileurl);
   const name = fileNameFromUrl(fileurl);
   const localPath = path.join(TEMP_DIR, name);
@@ -60,15 +68,39 @@ async function readFileContent(fileurl: string): Promise<Content[]> {
   // Page and Book chapters come as index.html with no reliable content type, hence the name too.
   const kind = documentKind(contentType, name);
   if (kind) {
-    const pages = await documentPages(kind, bytes);
-    if (kind !== "pdf" && kind !== "pptx") return [{ type: "text", text: `${name}\n${saved}\n\n${truncate(pages[0])}` }];
+    if (kind !== "pdf" && kind !== "pptx") {
+      const [text] = await documentPages(kind, bytes);
+      return [{ type: "text", text: `${name}\n${saved}\n\n${truncate(text)}` }];
+    }
     const unit = kind === "pdf" ? "Page" : "Slide";
-    const body = pages.map((page, i) => `--- ${unit} ${i + 1} ---\n${page}`).join("\n\n");
-    const note =
-      kind === "pdf" && !pages.join("").trim()
-        ? "\nNo text layer found (probably a scanned PDF): open the saved file to read it as images."
-        : "";
-    return [{ type: "text", text: `${name}\n${saved}\n${unit}s: ${pages.length}${note}\n\n${truncate(body)}` }];
+    const { from, to } = parsePageRange(range);
+    let pages: string[];
+    let total: number;
+    if (kind === "pdf") {
+      ({ pages, totalPages: total } = await pdfPages(bytes, { from, to, maxChars: MAX_TEXT_CHARS }));
+    } else {
+      const slides = await documentPages(kind, bytes);
+      total = slides.length;
+      pages = [];
+      let chars = 0;
+      for (const slide of slides.slice(from - 1, to)) {
+        if (chars >= MAX_TEXT_CHARS) break;
+        pages.push(slide);
+        chars += slide.length;
+      }
+    }
+    if (from > total) throw new Error(`${name} has only ${total} ${unit.toLowerCase()}s.`);
+    const last = from + pages.length - 1;
+    const body = pages.map((page, i) => `--- ${unit} ${from + i} ---\n${truncate(page)}`).join("\n\n");
+    const shown = pages.length < total ? ` (showing ${from}-${last})` : "";
+    const next =
+      last < Math.min(to, total) ? `\nThere is more: call moodle_read_file with pages "${last + 1}-${total}" and fileurl ${fileurl}` : "";
+    const header = `${name}\n${saved}\n${unit}s: ${total}${shown}${next}`;
+    if (kind === "pdf" && !pages.join("").trim()) {
+      const note = "No text layer found (probably a scanned PDF): open the saved file to read it as images.";
+      return [{ type: "text", text: `${header}\n${note}` }];
+    }
+    return [{ type: "text", text: `${header}\n\n${body}` }];
   }
   return [
     { type: "text", text: `${name}\n${saved}\nType: ${contentType}. This format can't be read inline; open the saved file.` },
@@ -404,9 +436,14 @@ export function registerFileTools(server: McpServer): void {
         "moodle_search_materials or moodle_get_course_contents.",
       inputSchema: {
         fileurl: z.string().url().describe("A file URL returned by Moodle (fileurl field)"),
+        pages: z
+          .string()
+          .regex(/^\d+(-\d+)?$/)
+          .optional()
+          .describe("Pages of a PDF or slides of a PowerPoint to read, e.g. '120-160' or '12'. Omit to start at the first."),
       },
     },
-    async ({ fileurl }) => ({ content: await readFileContent(fileurl) })
+    async ({ fileurl, pages }) => ({ content: await readFileContent(fileurl, pages) })
   );
 
   server.registerTool(

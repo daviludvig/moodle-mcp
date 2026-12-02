@@ -1,5 +1,5 @@
 import { inflateRawSync } from "node:zlib";
-import { extractText } from "unpdf";
+import { getDocumentProxy } from "unpdf";
 import { htmlToText } from "./text.js";
 
 export type DocumentKind = "pdf" | "pptx" | "docx" | "html" | "text";
@@ -49,12 +49,35 @@ function officeXmlToText(xml: string): string {
   return htmlToText(xml.replace(/<\/[wa]:p>|<[wa]:br\/>/g, "\n").replace(/<w:tab\/>/g, " "));
 }
 
+/**
+ * Text of a PDF's pages from `from` to `to` (1-based), stopping after the page that reaches `maxChars`:
+ * extracting a whole 50 MB book takes most of a minute.
+ */
+export async function pdfPages(
+  bytes: Uint8Array,
+  { from = 1, to = Infinity, maxChars = Infinity } = {}
+): Promise<{ totalPages: number; pages: string[] }> {
+  const pdf = await getDocumentProxy(bytes.slice()); // pdf.js takes ownership of the buffer, so hand it a copy
+  try {
+    const pages: string[] = [];
+    let chars = 0;
+    for (let n = from; n <= Math.min(to, pdf.numPages) && chars < maxChars; n++) {
+      const { items } = await (await pdf.getPage(n)).getTextContent();
+      const text = items.map((i) => ("str" in i ? i.str + (i.hasEOL ? "\n" : "") : "")).join("");
+      pages.push(text);
+      chars += text.length;
+    }
+    return { totalPages: pdf.numPages, pages };
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+}
+
 /** A document's text: one entry per page (PDF) or slide (PowerPoint), a single entry otherwise. */
 export async function documentPages(kind: DocumentKind, bytes: Uint8Array): Promise<string[]> {
   switch (kind) {
     case "pdf":
-      // pdf.js takes ownership of the buffer, so hand it a copy.
-      return (await extractText(bytes.slice(), { mergePages: false })).text;
+      return (await pdfPages(bytes)).pages;
     case "pptx": {
       const slides = unzip(bytes, (n) => /^ppt\/slides\/slide\d+\.xml$/.test(n));
       const number = (n: string) => Number(/(\d+)\.xml$/.exec(n)?.[1]);
