@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -127,20 +127,49 @@ export function registerUrlHandler(): void {
   else registerLinux(scheme, handlerPath);
 }
 
+/**
+ * $BROWSER as a command line, the convention xdg-open, Python and git follow: the first entry of
+ * the list, "quoted" parts kept whole, %s replaced by the URL (appended if absent).
+ */
+export function browserCommand(browser: string, url: string): [string, string[]] {
+  const parts = [...browser.split(path.delimiter)[0].matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
+  const args = parts.slice(1).map((p) => p.replace("%s", url));
+  if (!parts.slice(1).some((p) => p.includes("%s"))) args.push(url);
+  return [parts[0], args];
+}
+
 export function openInBrowser(url: string): void {
-  let child;
-  if (process.platform === "win32") {
+  let command: string;
+  let args: string[];
+  if (process.env.BROWSER?.trim()) {
+    [command, args] = browserCommand(process.env.BROWSER, url);
+  } else if (process.platform === "win32") {
     // cmd.exe treats "&" as a command separator even inside "start", so the
     // URL needs "&" escaped as "^&" to arrive at the browser intact.
-    child = execFile("cmd", ["/c", "start", "", url.replace(/&/g, "^&")], { windowsHide: true });
+    [command, args] = ["cmd", ["/c", "start", "", url.replace(/&/g, "^&")]];
   } else {
-    child = execFile(process.platform === "darwin" ? "open" : "xdg-open", [url]);
+    [command, args] = [process.platform === "darwin" ? "open" : "xdg-open", [url]];
   }
+  // Detached: on Windows a non-detached child joins Node's kill-on-exit job, so a browser
+  // this started would close whenever the MCP server restarts (found by e2e/login-flow.mjs).
+  const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
   child.on("error", () => {});
+  child.unref();
 }
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** The token from a callback file, or null if it is malformed or signed for another login. */
+export function acceptCallback(fileContent: string, scheme: string, siteUrl: string, passport: string): string | null {
+  try {
+    const { rawUrl } = JSON.parse(fileContent);
+    const { signature, token } = parseCallback(rawUrl, scheme);
+    return validateSignature(signature, siteUrl, passport) ? token : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function startBrowserLogin(): Promise<string> {
@@ -152,9 +181,13 @@ export async function startBrowserLogin(): Promise<string> {
   const passport = String(Math.floor(Math.random() * 1_000_000_000));
   const scheme = getUrlScheme();
 
+  // confirmed=1: when the user is already logged in, launch.php shows a "click here to launch
+  // the app" link instead of a bare redirect. Chromium silently drops a second moodlemcp://
+  // redirect that has no click behind it (see e2e/login-flow.mjs), so the bare redirect can
+  // leave a blank tab; the link always gives the user something to click.
   const loginUrl = `${siteUrl}/admin/tool/mobile/launch.php?service=${encodeURIComponent(
     getService()
-  )}&passport=${passport}&urlscheme=${scheme}`;
+  )}&passport=${passport}&urlscheme=${scheme}&confirmed=1`;
 
   console.error(`[moodle-mcp] Opening browser to log in: ${loginUrl}`);
   openInBrowser(loginUrl);
@@ -162,17 +195,16 @@ export async function startBrowserLogin(): Promise<string> {
   const deadline = Date.now() + TIMEOUT_MS;
   while (Date.now() < deadline) {
     if (fs.existsSync(CALLBACK_PATH)) {
-      const { rawUrl } = JSON.parse(fs.readFileSync(CALLBACK_PATH, "utf-8"));
+      const accepted = acceptCallback(fs.readFileSync(CALLBACK_PATH, "utf-8"), scheme, siteUrl, passport);
       fs.unlinkSync(CALLBACK_PATH);
-
-      const { signature, token } = parseCallback(rawUrl, scheme);
-      if (!validateSignature(signature, siteUrl, passport)) {
-        throw new Error("Invalid signature on SSO login callback. Aborting login for safety.");
+      if (accepted) {
+        saveToken(accepted);
+        console.error("[moodle-mcp] Login complete, token saved securely.");
+        return accepted;
       }
-
-      saveToken(token);
-      console.error("[moodle-mcp] Login complete, token saved securely.");
-      return token;
+      // A late duplicate from an earlier login (the user clicked "launch the app" after it had
+      // already opened), or a forged one. Never trusted either way; keep waiting for ours.
+      console.error("[moodle-mcp] Ignored a login callback that doesn't belong to this login.");
     }
     await sleep(POLL_INTERVAL_MS);
   }
